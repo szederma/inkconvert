@@ -1,0 +1,71 @@
+/**
+ * Everything the legal documents say about who runs InkConvert.
+ * Values wrapped in [brackets] are placeholders: the legal pages show a warning until they are filled in.
+ */
+export const OPERATOR = {
+  /** Person or company that runs the service (the GDPR "controller"). */
+  name: "[Operator name or company name]",
+  /** Postal address where the operator can be reached. */
+  address: "[Street, postcode, city, country]",
+  /** Address for support, privacy and legal requests. */
+  email: "[contact@example.com]",
+  /** Company registration number, or "" for an individual. */
+  registration: "",
+  /** VAT or tax number, or "" if none. */
+  vatId: "",
+  /** Country whose law governs the Terms. */
+  country: "Hungary",
+  /** Courts named in the Terms (consumers keep their home-country rights). */
+  courts: "the competent courts of Hungary",
+} as const;
+
+/** Data protection authority for complaints in the operator's country. */
+export const SUPERVISORY_AUTHORITY = {
+  name: "Nemzeti Adatvédelmi és Információszabadság Hatóság (NAIH)",
+  address: "Falk Miksa utca 9-11, 1055 Budapest, Hungary",
+  url: "https://naih.hu",
+} as const;
+
+/** Companies that process personal data on our behalf. */
+export const PROCESSORS = [
+  {
+    name: "Supabase, Inc.",
+    role: "Database, file storage and sign-in (authentication)",
+    location: "Servers in Frankfurt, Germany (EU)",
+    url: "https://supabase.com/privacy",
+  },
+  {
+    name: "[Hosting provider]",
+    role: "Runs the website and the handwriting engine",
+    location: "[Server location]",
+    url: "",
+  },
+] as const;
+
+/** Minimum age to create an account. */
+export const MIN_AGE = 16;
+
+/**
+ * Bump a version whenever the document changes in substance.
+ * Signed-in users are asked to accept the new version before they can keep using the app.
+ */
+export const LEGAL_DOCS = {
+  terms: { version: "2026-11-29", effective: "29 November 2026", title: "Terms of Service", href: "/terms" },
+  privacy: { version: "2026-11-29", effective: "29 November 2026", title: "Privacy Policy", href: "/privacy" },
+} as const;
+
+export type LegalDocId = keyof typeof LEGAL_DOCS;
+
+export const LEGAL_DOC_IDS = Object.keys(LEGAL_DOCS) as LegalDocId[];
+
+export function isPlaceholder(value: string) {
+  return /^\[.*\]$/.test(value.trim());
+}
+
+/** True while any operator detail still needs filling in. */
+export function hasLegalPlaceholders() {
+  return (
+    [OPERATOR.name, OPERATOR.address, OPERATOR.email].some(isPlaceholder) ||
+    PROCESSORS.some((p) => isPlaceholder(p.name) || isPlaceholder(p.location))
+  );
+}

@@ -1,0 +1,58 @@
+# InkConvert — linked only to this project
+project_id = "reccrgwhbyihmqgaslnz"
+
+[api]
+enabled = true
+
+[db]
+major_version = 17
+
+[db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+[auth]
+enabled = true
+site_url = "http://localhost:3010"
+additional_redirect_urls = [
+  "http://localhost:3010",
+  "http://localhost:3010/**",
+  "http://localhost:3010/auth/callback",
+  "http://localhost:3010/verify-email",
+  "http://127.0.0.1:3010",
+  "http://127.0.0.1:3010/**",
+  "http://127.0.0.1:3010/auth/callback",
+  "http://127.0.0.1:3010/verify-email",
+  "http://192.168.1.130:3010",
+  "http://192.168.1.130:3010/**",
+  "http://192.168.1.130:3010/auth/callback",
+  "http://192.168.1.130:3010/verify-email",
+]
+enable_signup = true
+minimum_password_length = 8
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+max_frequency = "1m0s"
+otp_length = 8
+
+# Branded HTML templates live in supabase/templates/.
+# Hosted free-tier projects cannot push them without custom SMTP or a paid plan.
+# Keep the files in git; apply via Dashboard → Auth → Email Templates when available.
+# [auth.email.template.confirmation]
+# subject = "Your InkConvert confirmation code"
+# content_path = "./supabase/templates/confirmation.html"
+# [auth.email.template.recovery]
+# subject = "Reset your InkConvert password"
+# content_path = "./supabase/templates/recovery.html"
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.sms]
+enable_confirmations = true
+
+[storage.vector]
+enabled = false

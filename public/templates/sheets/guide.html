@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>InkConvert — how to fill the character sheet</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #242220;
+        --muted: #5a564f;
+        --faint: #8f8980;
+        --line: #d2cdc4;
+        --paper: #f7f5f1;
+        --accent: #29527a;
+        --surface: #fffcf8;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      main {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 3.5rem;
+      }
+      h1 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 2rem;
+        font-weight: 600;
+        margin: 0 0 0.35rem;
+        letter-spacing: -0.02em;
+      }
+      .lede {
+        color: var(--muted);
+        max-width: 36rem;
+        margin: 0 0 1.5rem;
+      }
+      .steps {
+        display: grid;
+        gap: 0.65rem;
+        margin-bottom: 1.75rem;
+      }
+      .step {
+        display: grid;
+        grid-template-columns: 2.35rem 1fr;
+        gap: 0.8rem;
+        padding: 0.9rem 1rem;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+      .step b {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 0.85rem;
+      }
+      .step h2 {
+        margin: 0 0 0.2rem;
+        font-size: 1rem;
+      }
+      .step p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+      .demo {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.25rem;
+        align-items: center;
+        margin: 0 0 2rem;
+        padding: 1.1rem 1.2rem;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+      }
+      .demo-box { width: 7.75rem; flex-shrink: 0; }
+      .demo-label {
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        border-radius: 8px 8px 0 0;
+        text-align: center;
+        padding: 0.4rem 0.35rem 0.25rem;
+        background: #f0eeea;
+      }
+      .demo-label .g {
+        display: block;
+        font: 600 1.45rem/1 Georgia, serif;
+        color: var(--accent);
+      }
+      .demo-label .h {
+        display: block;
+        margin-top: 0.2rem;
+        font-size: 0.65rem;
+        color: var(--faint);
+      }
+      .demo-write {
+        border: 1.5px solid var(--ink);
+        border-radius: 0 0 8px 8px;
+        height: 4.6rem;
+        position: relative;
+        background: #fffefb;
+      }
+      .demo-write::before {
+        content: "";
+        position: absolute;
+        left: 0.7rem;
+        top: 0.55rem;
+        bottom: 0.55rem;
+        border-left: 1px dashed #c9c3b8;
+      }
+      .demo-write::after {
+        content: "";
+        position: absolute;
+        left: 0.55rem;
+        right: 0.55rem;
+        bottom: 1.05rem;
+        border-top: 1px solid #cfc9bd;
+      }
+      .demo-write.filled {
+        display: flex;
+        align-items: flex-end;
+        padding: 0 0 0.85rem 1.1rem;
+        font: 400 2rem/1 Georgia, "Times New Roman", serif;
+        color: rgba(41, 82, 122, 0.55);
+      }
+      .demo-write.filled.pair {
+        font-size: 1.55rem;
+        padding-bottom: 0.95rem;
+      }
+      .demo ul {
+        margin: 0;
+        padding-left: 1.1rem;
+        color: var(--muted);
+      }
+      .demo li { margin: 0.3rem 0; }
+      h3 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 1.3rem;
+        margin: 0 0 0.35rem;
+      }
+      #summary {
+        color: var(--muted);
+        margin: 0 0 1rem;
+      }
+      .group { margin-top: 1.4rem; }
+      .group-title {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--faint);
+        margin-bottom: 0.5rem;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(4.3rem, 1fr));
+        gap: 0.4rem;
+      }
+      .cell {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        min-height: 4.2rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25rem;
+        padding: 0.35rem 0.2rem;
+      }
+      .cell .n {
+        font-size: 0.62rem;
+        color: var(--faint);
+        font-variant-numeric: tabular-nums;
+      }
+      .cell .glyph {
+        font-size: 1.3rem;
+        font-weight: 600;
+        font-family: Georgia, "Times New Roman", serif;
+        line-height: 1;
+      }
+      .cell .hint {
+        font-size: 0.6rem;
+        color: var(--muted);
+        text-align: center;
+        line-height: 1.2;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>How to fill the sheet</h1>
+      <p class="lede">
+        Open the downloaded <strong>.goodnotes</strong> file. Page 1 is the guide. From page 2, each box
+        shows what to write above it. Letters, accents, and punctuation are asked 3 times; only the most
+        common pairs are included <strong>3×</strong> each; shared accents like <strong>ü</strong> appear once.
+      </p>
+
+      <div class="steps">
+        <div class="step">
+          <b>1</b>
+          <div>
+            <h2>Open in GoodNotes</h2>
+            <p>You should see printed boxes on the paper (not erasable ink). Keep the four corner marks.</p>
+          </div>
+        </div>
+        <div class="step">
+          <b>2</b>
+          <div>
+            <h2>Write what the top band shows</h2>
+            <p>
+              Rest letters on the solid baseline. Use the dashed lines for height. Start near the left guide.
+              For pairs like <em>th</em> or <em>sz</em>, write both letters as one unit — also 3×.
+            </p>
+          </div>
+        </div>
+        <div class="step">
+          <b>3</b>
+          <div>
+            <h2>Copy the sentence lines naturally</h2>
+            <p>
+              Leave normal gaps between words. The app measures those gaps (and letter spacing) and reuses
+              them when generating — plus extra letter samples and joins when the line splits cleanly.
+            </p>
+          </div>
+        </div>
+        <div class="step">
+          <b>4</b>
+          <div>
+            <h2>Export and upload</h2>
+            <p>Share / export as <strong>.goodnotes</strong> (not PDF), then upload in InkConvert.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo">
+        <div class="demo-box" aria-hidden="true">
+          <div class="demo-label">
+            <span class="g">a</span>
+            <span class="h">1/3</span>
+          </div>
+          <div class="demo-write filled">a</div>
+        </div>
+        <div class="demo-box" aria-hidden="true">
+          <div class="demo-label">
+            <span class="g">th</span>
+            <span class="h">pair</span>
+          </div>
+          <div class="demo-write filled pair">th</div>
+        </div>
+        <ul>
+          <li><strong>Solid line</strong> — baseline (sit every letter here)</li>
+          <li><strong>Lower dashed</strong> — x-height (top of <em>a, e, n</em>…)</li>
+          <li><strong>Upper dashed</strong> — cap height (top of <em>A, H</em> and tall <em>b, d, l</em>)</li>
+          <li><strong>Don’t</strong> — float above the baseline or ignore the height lines</li>
+        </ul>
+      </div>
+
+      <h3>What’s on your sheet</h3>
+      <p id="summary">Loading…</p>
+      <div id="groups"></div>
+    </main>
+    <script type="module">
+      const CORE_LOWER = [..."abcdefghijklmnopqrstuvwxyz"];
+      const CORE_UPPER = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+      const CORE_DIGITS = [..."0123456789"];
+      const CORE_PUNCT = [".", ",", ";", ":", "!", "?", "-", "–", "(", ")", "'", '"', "/", "&", "@", "%", "+", "="];
+      const LANG = {
+        en: { label: "English", letters: [], ligatures: ["th", "er", "in", "on", "an", "ing", "ch", "sh", "qu"] },
+        hu: {
+          label: "Hungarian",
+          letters: ["á", "é", "í", "ó", "ö", "ő", "ú", "ü", "ű", "Á", "É", "Í", "Ó", "Ö", "Ő", "Ú", "Ü", "Ű"],
+          ligatures: ["sz", "cs", "zs", "gy", "ny", "ty", "ly"],
+        },
+        de: {
+          label: "German",
+          letters: ["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"],
+          ligatures: ["ch", "sch", "ei", "ie", "st"],
+        },
+        fr: {
+          label: "French",
+          letters: ["à", "â", "æ", "ç", "é", "è", "ê", "ë", "ï", "î", "ô", "œ", "ù", "û", "ü", "ÿ", "À", "Â", "Æ", "Ç", "É", "È", "Ê", "Ë", "Ï", "Î", "Ô", "Œ", "Ù", "Û", "Ü", "Ÿ"],
+          ligatures: ["qu", "ch", "eau"],
+        },
+        es: {
+          label: "Spanish",
+          letters: ["á", "é", "í", "ñ", "ó", "ú", "ü", "Á", "É", "Í", "Ñ", "Ó", "Ú", "Ü", "¿", "¡"],
+          ligatures: ["ll", "ch", "rr"],
+        },
+        pl: {
+          label: "Polish",
+          letters: ["ą", "ć", "ę", "ł", "ń", "ó", "ś", "ź", "ż", "Ą", "Ć", "Ę", "Ł", "Ń", "Ó", "Ś", "Ź", "Ż"],
+          ligatures: ["ch", "cz", "sz", "rz"],
+        },
+        it: {
+          label: "Italian",
+          letters: ["à", "è", "é", "ì", "í", "ò", "ó", "ù", "ú", "À", "È", "É", "Ì", "Ò", "Ù"],
+          ligatures: ["ch", "gl", "gn"],
+        },
+      };
+
+      const params = new URLSearchParams(location.search);
+      let langs = (params.get("langs") || "en,hu").split(",").map((s) => s.trim()).filter(Boolean);
+      if (!langs.includes("en")) langs = ["en", ...langs];
+      langs = langs.filter((id) => LANG[id]);
+      if (!langs.length) langs = ["en"];
+
+      const specials = [];
+      const specialSeen = new Set();
+      for (const id of langs) {
+        for (const c of LANG[id].letters) {
+          if (specialSeen.has(c)) continue;
+          specialSeen.add(c);
+          specials.push(c);
+        }
+      }
+      const pairs = [...new Set(langs.flatMap((id) => LANG[id].ligatures))];
+
+      const groups = [
+        { id: "lower", label: "Lowercase a–z (3× each)", chars: CORE_LOWER },
+        { id: "upper", label: "Uppercase A–Z (3× each)", chars: CORE_UPPER },
+        { id: "digits", label: "Digits (3× each)", chars: CORE_DIGITS },
+        { id: "punct", label: "Punctuation (3× each)", chars: CORE_PUNCT },
+      ];
+      if (specials.length) groups.push({ id: "specials", label: "Accented letters (3× each, shared once)", chars: specials });
+      if (pairs.length) groups.push({ id: "pairs", label: "Common letter pairs (3× each)", chars: pairs });
+
+      const all = [];
+      const seen = new Set();
+      for (const g of groups) {
+        for (const c of g.chars) {
+          if (seen.has(c)) continue;
+          seen.add(c);
+          all.push(c);
+        }
+      }
+
+      document.getElementById("summary").textContent =
+        `${all.length} unique characters for ${langs.map((id) => LANG[id].label).join(" + ")}. ` +
+        `Left → right, top → bottom. Writing boxes start on page 2 of the notebook.`;
+
+      const root = document.getElementById("groups");
+      let i = 0;
+      for (const g of groups) {
+        const wrap = document.createElement("section");
+        wrap.className = "group";
+        wrap.innerHTML = `<div class="group-title">${g.label}</div>`;
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        for (const c of g.chars) {
+          i += 1;
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.innerHTML = `<span class="n">#${i}</span><span class="glyph">${c}</span><span class="hint">write this</span>`;
+          grid.appendChild(cell);
+        }
+        wrap.appendChild(grid);
+        root.appendChild(wrap);
+      }
+    </script>
+  </body>
+</html>

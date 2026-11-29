@@ -1,26 +1,939 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #f3efe6;
+  --paper-deep: #e8e2d4;
+  --ink: #1c1a17;
+  --ink-muted: #5c574e;
+  --ink-faint: #9a9488;
+  --line: #d4cec2;
+  --accent: #1f4b7a;
+  --accent-soft: #d9e4ef;
+  --danger: #8b3a2f;
+  --ok: #2f5d3a;
+  --surface: #fbf8f2;
+  --shadow: 0 18px 40px -28px rgba(28, 26, 23, 0.45);
+  --radius: 10px;
+  --font-display: var(--font-fraunces);
+  --font-body: var(--font-source-sans);
 }
 
+/*
+ * Literal colours (kept in sync with :root): Tailwind can then precompute `bg-accent/5`-style
+ * fallbacks for Safari without color-mix (older iPads). With var() it falls back to the opaque colour.
+ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: #f3efe6;
+  --color-paper-deep: #e8e2d4;
+  --color-ink: #1c1a17;
+  --color-ink-muted: #5c574e;
+  --color-ink-faint: #9a9488;
+  --color-line: #d4cec2;
+  --color-accent: #1f4b7a;
+  --color-accent-soft: #d9e4ef;
+  --color-danger: #8b3a2f;
+  --color-ok: #2f5d3a;
+  --color-surface: #fbf8f2;
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+  /* Editor + preview side by side: every iPad in landscape, never in portrait (max 1032px). */
+  --breakpoint-split: 67.5rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* Own background so the body gradient spans the whole document instead of repeating per screen. */
+  background-color: var(--paper-deep);
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(31, 75, 122, 0.08), transparent 55%),
+    linear-gradient(180deg, var(--surface) 0%, var(--paper) 42%, var(--paper-deep) 100%);
+  color: var(--ink);
+  font-family: var(--font-body), "Segoe UI", sans-serif;
+  text-rendering: optimizeLegibility;
+}
+
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.ink-grain {
+  position: relative;
+}
+
+.ink-grain::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, "Times New Roman", serif;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  padding: 0.7rem 1.25rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+  transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, color 160ms ease;
+  cursor: pointer;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn-primary {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.btn-primary:hover {
+  background: #2a2621;
+}
+
+.btn-secondary {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.btn-secondary:hover {
+  border-color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.btn-accent {
+  background: var(--accent);
+  color: #f7fafc;
+}
+
+.btn-accent:hover {
+  background: #183a60;
+}
+
+.field {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.9rem;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.field:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* iOS zooms the page when focusing inputs under 16px. */
+@media (pointer: coarse) {
+  .field {
+    font-size: max(16px, 1em);
+  }
+}
+
+/*
+ * Touch devices (phones + iPad). iPad often reports pointer:fine, so also match
+ * hover:none — otherwise tap targets stay mouse-sized.
+ */
+@media (hover: none), (pointer: coarse) {
+  /* One control height on touch so chips and buttons sharing a row line up. */
+  .btn {
+    min-height: 2.75rem;
+    padding-block: 0.5rem;
+    padding-inline: 1.15rem;
+  }
+
+  .chip {
+    min-height: 2.75rem;
+    padding-inline: 0.95rem;
+  }
+
+  .nav-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: 0.85rem;
+  }
+
+  :root {
+    --seg-h: 2.75rem;
+  }
+}
+
+/* Segmented control (zoom, pages): equal-height cells in one pill. */
+.seg {
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--seg-h, 2.25rem);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  overflow: hidden;
+}
+
+.seg > * + * {
+  border-left: 1px solid var(--line);
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--seg-h, 2.25rem);
+  padding: 0 0.6rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.seg-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.seg-btn:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.seg-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.7rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.panel {
+  background: rgba(251, 248, 242, 0.86);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: var(--shadow);
+}
+
+.fade-in {
+  animation: fadeIn 420ms ease both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-rise {
+  animation: pageRise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pageRise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ink-caret {
+  animation: inkCaretBlink 1.06s steps(1, end) infinite;
+}
+
+@keyframes inkCaretBlink {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Setup wizard: steps slide in from the direction of travel. */
+.step-in-fwd {
+  animation: stepInFwd 300ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+.step-in-back {
+  animation: stepInBack 300ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+@keyframes stepInFwd {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes stepInBack {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Progress fills animate with transform only (no layout). */
+.progress-fill {
+  transform-origin: left center;
+  transition: transform 420ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+.progress-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.progress-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: translateX(-100%);
+  animation: progressSheen 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes progressSheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.check-draw {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  animation: checkDraw 420ms cubic-bezier(0.25, 1, 0.5, 1) 80ms forwards;
+}
+@keyframes checkDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pop-in {
+  animation: popIn 360ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lang-grid .lang-card {
+  animation: langCardIn 420ms cubic-bezier(0.25, 1, 0.5, 1) var(--lang-delay, 0ms) both;
+  transition:
+    transform 180ms cubic-bezier(0.25, 1, 0.5, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 220ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+.lang-grid .lang-card:hover:not([aria-disabled="true"]) {
+  transform: translateY(-1px);
+}
+.lang-grid .lang-card[data-on] {
+  animation-name: langCardIn, langCardSelect;
+  animation-duration: 420ms, 300ms;
+  animation-delay: var(--lang-delay, 0ms), calc(var(--lang-delay, 0ms) + 60ms);
+  animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1), cubic-bezier(0.25, 1, 0.5, 1);
+}
+.lang-grid .lang-card[data-on] > span:first-child {
+  transform: scale(1.06);
+}
+.lang-grid .lang-card[data-on] .check-draw {
+  animation-delay: 40ms;
+}
+.lang-stats > div {
+  animation: statTileIn 320ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+
+/* Keep onboarding layouts deterministic across phone, iPad, and desktop. */
+.onboarding-shell,
+.onboarding-panel,
+.lang-grid,
+.lang-stats,
+.setup-embedded-review,
+.setup-embedded-preferences {
+  width: 100%;
+  min-width: 0;
+}
+
+.onboarding-shell {
+  overflow-x: clip;
+}
+
+.onboarding-shell .step-footer-actions > .btn,
+.onboarding-shell .step-footer-actions > a.btn {
+  justify-content: center;
+}
+
+.setup-embedded-review .setup-review-header,
+.setup-embedded-preferences .setup-pref-header {
+  min-width: 0;
+}
+
+/* Phones: full-width primary actions, comfortable tap spacing. */
+@media (max-width: 39.99rem) {
+  .onboarding-panel {
+    padding: 1rem;
+  }
+
+  .lang-stats > div {
+    padding-inline: 0.65rem;
+  }
+
+  .lang-stats > div > p:first-child {
+    font-size: 0.95rem;
+  }
+
+  .onboarding-shell .setup-review-grid-glyphs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* iPad portrait / small tablets (~768–1024): avoid cramped 5-col grids & double padding. */
+@media (min-width: 40rem) and (max-width: 64rem) {
+  .onboarding-shell {
+    max-width: 100%;
+  }
+
+  .onboarding-panel {
+    padding-inline: 1.35rem;
+    padding-block: 1.35rem;
+  }
+
+  .lang-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.875rem;
+  }
+
+  .lang-grid .lang-card {
+    min-height: 6.25rem;
+  }
+
+  .lang-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .onboarding-shell .setup-review-grid-glyphs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .setup-embedded-review .panel,
+  .setup-embedded-preferences .panel {
+    padding-inline: 1rem;
+  }
+}
+
+/* iPad landscape / mid desktops (~1024–1200). */
+@media (min-width: 64.01rem) and (max-width: 75rem) {
+  .onboarding-shell {
+    max-width: 56rem;
+  }
+
+  .onboarding-panel {
+    padding-inline: 1.75rem;
+  }
+
+  .lang-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.875rem;
+  }
+
+  .lang-grid .lang-card {
+    min-height: 6.5rem;
+  }
+
+  .lang-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.875rem;
+  }
+
+  .onboarding-shell .setup-review-grid-glyphs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* Touch: keep setup CTAs comfortably tall without stretching desktop mouse layouts. */
+@media (hover: none), (pointer: coarse) {
+  .onboarding-shell .btn,
+  .setup-embedded-review .btn,
+  .setup-embedded-preferences .btn {
+    min-height: 2.75rem;
+  }
+
+  .setup-embedded-review .chip {
+    min-height: 2.5rem;
+  }
+}
+
+@keyframes langCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes langCardSelect {
+  0% {
+    box-shadow: 0 0 0 0 rgba(31, 75, 122, 0);
+  }
+  55% {
+    box-shadow: 0 0 0 7px rgba(31, 75, 122, 0.08);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(31, 75, 122, 0);
+  }
+}
+@keyframes statTileIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Handwriting illustrations draw themselves once when a step opens. */
+/* InkWriting: hide ink until measured; annotations appear once the pen finishes. */
+svg[data-ink-writing]:not([data-ready]) path[data-ink] {
+  opacity: 0;
+}
+svg[data-ink-writing] .ink-note {
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 380ms cubic-bezier(0.25, 1, 0.5, 1),
+    transform 380ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+svg[data-ink-writing][data-done] .ink-note {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Landing ---------- */
+
+.font-hand {
+  font-family: var(--font-hand), "Segoe Script", cursive;
+  font-weight: 400;
+}
+
+/* Sections rise in once they scroll into view. */
+[data-reveal] .rise {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 800ms cubic-bezier(0.16, 1, 0.3, 1) var(--rise-delay, 0ms),
+    transform 900ms cubic-bezier(0.16, 1, 0.3, 1) var(--rise-delay, 0ms);
+}
+[data-reveal][data-play] .rise {
+  opacity: 1;
+  transform: none;
+}
+
+/* Ruled notebook paper drawn in CSS so it stays crisp at any size.
+   Default line heights sit in a layer so `[--rule:…]` utilities can override them. */
+@layer base {
+  .paper-ruled {
+    --rule: 2.6rem;
+  }
+  .paper-lines {
+    --rule: 0.6rem;
+  }
+}
+.paper-ruled {
+  background-color: #fbf9f3;
+  background-image:
+    linear-gradient(90deg, transparent 2.35rem, rgba(214, 140, 128, 0.5) 2.35rem, rgba(214, 140, 128, 0.5) calc(2.35rem + 1px), transparent calc(2.35rem + 1px)),
+    linear-gradient(180deg, transparent calc(var(--rule) - 1px), #dcd6ca calc(var(--rule) - 1px));
+  background-size:
+    100% 100%,
+    100% var(--rule);
+}
+.paper-lines {
+  background-color: #fbf9f3;
+  background-image: linear-gradient(180deg, transparent calc(var(--rule) - 1px), #dcd6ca calc(var(--rule) - 1px));
+  background-size: 100% var(--rule);
+}
+.paper-grid {
+  background-color: #fbf9f3;
+  background-image:
+    linear-gradient(90deg, #e3ded3 1px, transparent 1px),
+    linear-gradient(180deg, #e3ded3 1px, transparent 1px);
+  background-size: 0.9rem 0.9rem;
+}
+.paper-yellow {
+  background-color: #f7f1dc;
+}
+
+/* Handwritten lines: ink is uncovered left to right while a pen rides the leading edge. */
+.hw-line {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+.hw-ink {
+  display: inline-block;
+  padding: 0.12em 0.18em 0.32em 0.04em;
+  margin: -0.12em -0.18em -0.32em -0.04em;
+}
+[data-reveal] .hw-ink {
+  clip-path: inset(0 100% 0 0);
+}
+[data-reveal][data-play] .hw-ink {
+  animation: hwWrite var(--t) linear var(--d) forwards;
+}
+@keyframes hwWrite {
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.hw-pen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.hw-pen > svg {
+  position: absolute;
+  left: 0;
+  bottom: 0.18em;
+  width: 1.35em;
+  height: auto;
+  overflow: visible;
+}
+[data-reveal][data-play] .hw-pen {
+  animation: hwPen var(--t) linear var(--d) forwards;
+}
+[data-reveal][data-play] .hw-pen > svg {
+  animation: hwBob 210ms ease-in-out var(--d) infinite alternate;
+}
+@keyframes hwPen {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  96% {
+    opacity: 1;
+    transform: translateX(100%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+@keyframes hwBob {
+  to {
+    translate: 0 -0.12em;
+  }
+}
+
+/* Typed text appears key by key. */
+[data-reveal] .type-line {
+  clip-path: inset(0 100% 0 0);
+}
+[data-reveal][data-play] .type-line {
+  animation: hwWrite var(--t) steps(var(--n), end) var(--d) forwards;
+}
+
+/* Elements that appear at a set moment in a sequence. */
+[data-reveal] .cue {
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+}
+[data-reveal][data-play] .cue {
+  animation: cueIn 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) forwards;
+}
+@keyframes cueIn {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Write page mock: ink colour cycles with the selected swatch. */
+[data-reveal][data-play] .ink-cycle {
+  animation: inkCycle 9s cubic-bezier(0.65, 0, 0.35, 1) 1.2s infinite;
+}
+[data-reveal][data-play] .ink-ring {
+  animation: inkRing 9s cubic-bezier(0.65, 0, 0.35, 1) 1.2s infinite;
+}
+@keyframes inkCycle {
+  0%,
+  30% {
+    color: #1f478e;
+  }
+  34%,
+  63% {
+    color: #1e1b1b;
+  }
+  67%,
+  96% {
+    color: #731f2e;
+  }
+  100% {
+    color: #1f478e;
+  }
+}
+@keyframes inkRing {
+  0%,
+  30% {
+    transform: translateX(0);
+  }
+  34%,
+  63% {
+    transform: translateX(2rem);
+  }
+  67%,
+  96% {
+    transform: translateX(4rem);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* GoodNotes lasso: selection appears, then the word is recoloured and nudged. */
+[data-reveal] .lasso-loop {
+  opacity: 0;
+  stroke-dasharray: 3 3;
+}
+[data-reveal][data-play] .lasso-loop {
+  animation:
+    cueIn 500ms cubic-bezier(0.16, 1, 0.3, 1) 700ms forwards,
+    lassoAnts 1.2s linear 700ms infinite;
+}
+@keyframes lassoAnts {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+[data-reveal][data-play] .lasso-word {
+  animation: lassoMove 900ms cubic-bezier(0.16, 1, 0.3, 1) 1900ms forwards;
+}
+[data-reveal][data-play] .lasso-word path {
+  animation: lassoInk 500ms ease 1500ms forwards;
+}
+@keyframes lassoMove {
+  to {
+    transform: translate(4px, -5px);
+  }
+}
+@keyframes lassoInk {
+  to {
+    stroke: #731f2e;
+  }
+}
+
+.faq-item[open] .faq-body {
+  animation: fadeIn 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.faq-item[open] .faq-plus {
+  transform: rotate(45deg);
+}
+.faq-plus {
+  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.ul-draw path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+[data-reveal][data-play] .ul-draw path {
+  transition: stroke-dashoffset 900ms cubic-bezier(0.16, 1, 0.3, 1) 650ms;
+  stroke-dashoffset: 0;
+}
+
+/* Legal documents */
+.legal-prose {
+  color: var(--ink-muted);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+.legal-prose section + section {
+  margin-top: 2.75rem;
+}
+.legal-prose h2 {
+  font-family: var(--font-fraunces), serif;
+  font-size: 1.45rem;
+  line-height: 1.25;
+  color: var(--ink);
+  margin-bottom: 0.85rem;
+}
+.legal-prose h3 {
+  font-weight: 600;
+  color: var(--ink);
+  margin-top: 1.4rem;
+  margin-bottom: 0.4rem;
+}
+.legal-prose p + p,
+.legal-prose p + ul,
+.legal-prose ul + p,
+.legal-prose p + .legal-table-wrap,
+.legal-prose .legal-table-wrap + p {
+  margin-top: 1rem;
+}
+.legal-prose ul {
+  list-style: disc;
+  padding-left: 1.3rem;
+}
+.legal-prose li + li {
+  margin-top: 0.35rem;
+}
+.legal-prose li::marker {
+  color: var(--ink-faint);
+}
+.legal-prose strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.legal-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.legal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.legal-table th,
+.legal-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.65rem 0.75rem 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.legal-table th {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] .rise,
+  [data-reveal] .cue,
+  [data-reveal] .lasso-loop {
+    opacity: 1;
+    transform: none;
+    transition: none;
+    animation: none;
+  }
+  [data-reveal] .hw-ink,
+  [data-reveal] .type-line {
+    clip-path: none;
+    animation: none;
+  }
+  .ul-draw path {
+    stroke-dashoffset: 0;
+    transition: none;
+  }
+  [data-reveal] .hw-pen,
+  [data-reveal] .hw-pen > svg,
+  [data-reveal] .ink-cycle,
+  [data-reveal] .ink-ring,
+  [data-reveal] .lasso-word,
+  [data-reveal] .lasso-word path,
+  .faq-item[open] .faq-body {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink-caret,
+  .step-in-fwd,
+  .step-in-back,
+  .progress-sheen::after,
+  .pop-in,
+  .lang-grid .lang-card,
+  .lang-stats > div {
+    animation: none;
+  }
+  .spin {
+    animation-duration: 2.4s;
+  }
+  .check-draw,
+  svg[data-ink-writing] .ink-note {
+    transition: none;
+  }
+  .progress-fill {
+    transition: none;
+  }
 }
