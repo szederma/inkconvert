@@ -55,8 +55,8 @@ export function LegalDocument({
       {hasLegalPlaceholders() ? (
         <div className="mt-6 max-w-3xl">
           <Alert tone="warning" title="Operator details missing">
-            Some details in brackets, like the operator name, address and contact email, still need to be filled in
-            in <code className="font-mono text-[0.85em]">src/lib/legal/config.ts</code> before launch.
+            Some details in brackets, like the operator name and contact email, still need to be filled in in{" "}
+            <code className="font-mono text-[0.85em]">src/lib/legal/config.ts</code> before launch.
           </Alert>
         </div>
       ) : null}

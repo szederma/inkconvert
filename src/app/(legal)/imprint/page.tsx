@@ -17,7 +17,13 @@ const sections: LegalSection[] = [
         <p>
           <strong>{OPERATOR.name}</strong>
           <br />
-          {OPERATOR.address}
+          Individual operator based in {OPERATOR.country}
+          {OPERATOR.address ? (
+            <>
+              <br />
+              {OPERATOR.address}
+            </>
+          ) : null}
         </p>
         <p>
           Email: <a href={`mailto:${OPERATOR.email}`}>{OPERATOR.email}</a>

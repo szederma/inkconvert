@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CreateEditor } from "@/components/CreateEditor";
 import { SetupWelcome } from "@/components/setup/SetupWelcome";
-import { normalizeLanguageIds, sampleTextForLanguages } from "@/lib/enrollment/languages";
+import { normalizeLanguageIds } from "@/lib/enrollment/languages";
 import { parsePreferences } from "@/lib/ink/preferences";
 
 export const metadata = { title: "Write · InkConvert" };
@@ -33,7 +33,6 @@ export default async function CreatePage({
 
   const prefs = parsePreferences(profile?.preferences);
   const preferredHand = ready.find((h) => h.id === prefs.handId) ?? ready[0]!;
-  const langs = normalizeLanguageIds(preferredHand.languages ?? ["en"]);
 
   return (
     <>
@@ -46,7 +45,7 @@ export default async function CreatePage({
         languages: normalizeLanguageIds(h.languages ?? ["en"]),
       }))}
       initialHandId={preferredHand.id}
-      initialText={sampleTextForLanguages(langs)}
+      initialText=""
       initialPreferences={{ ...prefs, handId: preferredHand.id }}
       />
     </>

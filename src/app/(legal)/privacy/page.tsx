@@ -46,7 +46,9 @@ const sections: LegalSection[] = [
       <>
         <p>
           The controller responsible for your personal data under the EU General Data Protection Regulation (GDPR) is{" "}
-          <strong>{OPERATOR.name}</strong>, {OPERATOR.address}. For anything about your data, write to {mail}.
+          <strong>{OPERATOR.name}</strong>
+          {OPERATOR.address ? <>, {OPERATOR.address}</> : <>, an individual based in {OPERATOR.country}</>}. For
+          anything about your data, write to {mail}.
         </p>
         <p>
           This policy explains what we collect when you use InkConvert, why, how long we keep it and what rights you
@@ -159,13 +161,9 @@ const sections: LegalSection[] = [
         <Table
           head={["Provider", "What for", "Location"]}
           rows={PROCESSORS.map((p) => [
-            p.url ? (
-              <a key="n" href={p.url} rel="noopener noreferrer" target="_blank">
-                {p.name}
-              </a>
-            ) : (
-              p.name
-            ),
+            <a key={p.name} href={p.url} rel="noopener noreferrer" target="_blank">
+              {p.name}
+            </a>,
             p.role,
             p.location,
           ])}

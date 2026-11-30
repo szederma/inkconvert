@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { LEGAL_DOCS, LEGAL_DOC_IDS } from "@/lib/legal/config";
 import { FormEvent, useState } from "react";
 import { Alert, friendlyError } from "@/components/ui/Alert";
+import { Modal } from "@/components/ui/Modal";
 import { SignOutButton } from "@/components/SignOutButton";
 import { clearDraft } from "@/lib/draft";
 
@@ -14,6 +15,9 @@ const acceptedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" })
 
 export function AccountClient({ email, acceptances }: { email: string; acceptances: Acceptance[] }) {
   const router = useRouter();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -25,6 +29,23 @@ export function AccountClient({ email, acceptances }: { email: string; acceptanc
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+
+  function closePassword() {
+    if (passwordBusy) return;
+    setPasswordOpen(false);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordError(null);
+  }
+
+  function closeDelete() {
+    if (deleteBusy) return;
+    setDeleteOpen(false);
+    setDeletePassword("");
+    setDeleteConfirm("");
+    setDeleteError(null);
+  }
 
   async function onChangePassword(e: FormEvent) {
     e.preventDefault();
@@ -57,6 +78,7 @@ export function AccountClient({ email, acceptances }: { email: string; acceptanc
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      setPasswordOpen(false);
       setPasswordMsg("Password updated. Use the new password next time you sign in.");
     } catch (err) {
       setPasswordError(friendlyError(err, "Couldn’t update your password."));
@@ -111,57 +133,25 @@ export function AccountClient({ email, acceptances }: { email: string; acceptanc
       </div>
 
       <section className="panel space-y-4 p-5 sm:p-6">
-        <div>
-          <h2 className="font-display text-2xl text-ink">Change password</h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            Enter your current password, then choose a new one (at least 8 characters).
-          </p>
-        </div>
-        <form className="space-y-3" onSubmit={onChangePassword} noValidate>
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-medium text-ink-muted">Current password</span>
-            <input
-              className="field"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
-          </label>
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-medium text-ink-muted">New password</span>
-            <input
-              className="field"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-          </label>
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-medium text-ink-muted">Confirm new password</span>
-            <input
-              className="field"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
-          </label>
-          <button type="submit" className="btn btn-primary" disabled={passwordBusy}>
-            {passwordBusy ? "Saving…" : "Update password"}
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-md">
+            <h2 className="font-display text-2xl text-ink">Password</h2>
+            <p className="mt-1 text-sm leading-relaxed text-ink-muted">
+              Keep your account secure. You’ll need your current password to set a new one.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary shrink-0"
+            onClick={() => {
+              setPasswordMsg(null);
+              setPasswordError(null);
+              setPasswordOpen(true);
+            }}
+          >
+            Change password
           </button>
-        </form>
-        {passwordError ? (
-          <Alert tone="error" title="Couldn’t update password">
-            {passwordError}
-          </Alert>
-        ) : null}
+        </div>
         {passwordMsg ? (
           <Alert tone="success" title="Password changed">
             {passwordMsg}
@@ -232,14 +222,120 @@ export function AccountClient({ email, acceptances }: { email: string; acceptanc
       </section>
 
       <section className="panel space-y-4 border-danger/25 p-5 sm:p-6">
-        <div>
-          <h2 className="font-display text-2xl text-ink">Delete account</h2>
-          <p className="mt-1 text-sm leading-relaxed text-ink-muted">
-            Permanently deletes your login, handwriting samples, preferences, uploads, and generated
-            notes. This cannot be undone, so download your data first if you want a copy.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-md">
+            <h2 className="font-display text-2xl text-ink">Delete account</h2>
+            <p className="mt-1 text-sm leading-relaxed text-ink-muted">
+              Permanently removes your login, handwriting, preferences, uploads and generated pages. This cannot be
+              undone — download your data first if you want a copy.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary shrink-0 !border-danger/40 !text-danger hover:!bg-[#f8eeec]"
+            onClick={() => {
+              setDeleteError(null);
+              setDeleteOpen(true);
+            }}
+          >
+            Delete account…
+          </button>
         </div>
-        <form className="space-y-3" onSubmit={onDeleteAccount} noValidate>
+      </section>
+
+      <Modal
+        open={passwordOpen}
+        onClose={closePassword}
+        title="Change password"
+        description="Enter your current password, then choose a new one with at least 8 characters."
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="btn btn-secondary" onClick={closePassword} disabled={passwordBusy}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="change-password-form"
+              className="btn btn-primary"
+              disabled={passwordBusy}
+            >
+              {passwordBusy ? "Saving…" : "Update password"}
+            </button>
+          </div>
+        }
+      >
+        <form id="change-password-form" className="space-y-3" onSubmit={onChangePassword} noValidate>
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-ink-muted">Current password</span>
+            <input
+              className="field"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+            />
+          </label>
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-ink-muted">New password</span>
+            <input
+              className="field"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+          </label>
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-ink-muted">Confirm new password</span>
+            <input
+              className="field"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+          </label>
+          {passwordError ? (
+            <Alert tone="error" title="Couldn’t update password">
+              {passwordError}
+            </Alert>
+          ) : null}
+        </form>
+      </Modal>
+
+      <Modal
+        open={deleteOpen}
+        onClose={closeDelete}
+        tone="danger"
+        title="Delete account?"
+        description={
+          <>
+            This permanently deletes <span className="font-medium text-ink">{email}</span> and all handwriting data.
+            There is no recovery.
+          </>
+        }
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="btn btn-secondary" onClick={closeDelete} disabled={deleteBusy}>
+              Keep account
+            </button>
+            <button
+              type="submit"
+              form="delete-account-form"
+              className="btn btn-primary !bg-danger hover:!opacity-90"
+              disabled={deleteBusy}
+            >
+              {deleteBusy ? "Deleting…" : "Delete forever"}
+            </button>
+          </div>
+        }
+      >
+        <form id="delete-account-form" className="space-y-3" onSubmit={onDeleteAccount} noValidate>
           <label className="block space-y-1.5 text-sm">
             <span className="font-medium text-ink-muted">Password</span>
             <input
@@ -265,21 +361,13 @@ export function AccountClient({ email, acceptances }: { email: string; acceptanc
               placeholder="DELETE"
             />
           </label>
-          <button
-            type="submit"
-            className="btn btn-primary !bg-danger hover:!opacity-90"
-            disabled={deleteBusy}
-          >
-            {deleteBusy ? "Deleting…" : "Delete account and all data"}
-          </button>
+          {deleteError ? (
+            <Alert tone="error" title="Account not deleted">
+              {deleteError}
+            </Alert>
+          ) : null}
         </form>
-        {deleteError ? (
-          <Alert tone="error" title="Account not deleted">
-            {deleteError}
-          </Alert>
-        ) : null}
-      </section>
-
+      </Modal>
     </div>
   );
 }

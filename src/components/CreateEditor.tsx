@@ -16,6 +16,7 @@ import {
   parsePreferences,
   type CreatePreferences,
 } from "@/lib/ink/preferences";
+import { MAX_TEXT_LEN } from "@/lib/ink/job";
 import { preferenceInkHex, summarizePreferences } from "@/lib/ink/prefsSummary";
 import {
   applyTextEdit,
@@ -34,6 +35,11 @@ import { InkPreviewPanel, type PageEditorBinding } from "@/components/InkPreview
 type Hand = { id: string; name: string; status: string; languages: LanguageId[] };
 type EditorMode = "text" | "page";
 type ExportFormat = "goodnotes" | "pdf";
+type PreviewCommit = {
+  text: string;
+  segmentSeeds: SegmentSeed[];
+  lookSeed: number;
+};
 
 const LOOK_SEED_KEY = "inkconvert.lookSeed";
 const EDITOR_MODE_KEY = "inkconvert.editorMode";
@@ -138,7 +144,7 @@ export function CreateEditor({
   initialPreferences?: CreatePreferences;
 }) {
   const prefs0 = parsePreferences(initialPreferences ?? DEFAULT_PREFERENCES);
-  // The last draft survives reloads; the server render starts from the sample text.
+  // The last draft survives reloads; otherwise the editor starts blank.
   const storedDraft = useSyncExternalStore(subscribeNever, readDraft, () => null);
   const [textOverride, setTextOverride] = useState<string | null>(null);
   const text = textOverride ?? normalizeEditorText(storedDraft ?? initialText);
@@ -159,6 +165,8 @@ export function CreateEditor({
   const segmentSeeds = seedsOverride ?? baseSeeds;
   const setSegmentSeeds = (update: (prev: SegmentSeed[]) => SegmentSeed[]) =>
     setSeedsOverride((prev) => update(prev ?? baseSeeds));
+  /** Text-box mode: preview only refreshes when the user commits (keeps long pastes smooth). */
+  const [previewCommit, setPreviewCommit] = useState<PreviewCommit | null>(null);
   const [sel, setSel] = useState<{ start: number; end: number; backward: boolean }>({
     start: 0,
     end: 0,
@@ -175,10 +183,10 @@ export function CreateEditor({
   const textFieldRef = useRef<HTMLTextAreaElement>(null);
   const pageInputRef = useRef<HTMLTextAreaElement>(null);
   const anchorRef = useRef(0);
+  const autoCommittedRef = useRef(false);
 
-  const inkPayload = useMemo(
+  const inkBase = useMemo(
     () => ({
-      text,
       handId,
       paperId: preferences.paperId,
       penTool: preferences.penTool,
@@ -193,14 +201,35 @@ export function CreateEditor({
       naturalness: preferences.naturalness,
       useLearnedSpacing: preferences.useLearnedSpacing,
       learnedPen: preferences.learnedPen,
+    }),
+    [handId, preferences],
+  );
+
+  const inkPayload = useMemo(
+    () => ({
+      ...inkBase,
+      text,
       seed: lookSeed,
       segmentSeeds,
     }),
-    [text, handId, preferences, lookSeed, segmentSeeds],
+    [inkBase, text, lookSeed, segmentSeeds],
   );
 
+  const previewInkPayload = useMemo(
+    () => ({
+      ...inkBase,
+      text: previewCommit?.text ?? "",
+      seed: previewCommit?.lookSeed ?? lookSeed,
+      segmentSeeds: previewCommit?.segmentSeeds ?? [],
+    }),
+    [inkBase, previewCommit, lookSeed],
+  );
+
+  const previewStale =
+    !previewCommit || previewCommit.text !== text || previewCommit.lookSeed !== lookSeed;
+
   const ready = Boolean(handId) && hydrated;
-  const preview = useInkPreview(inkPayload, ready && mode === "text");
+  const preview = useInkPreview(previewInkPayload, ready && mode === "text");
   const local = useLocalInk(inkPayload, ready && mode === "page");
 
   const activeInput = () => (mode === "page" ? pageInputRef.current : textFieldRef.current);
@@ -215,14 +244,31 @@ export function CreateEditor({
     });
   }, [mode]);
 
-  // Text box grows with its content (no inner scrollbar) and re-measures when the width changes.
+  function commitPreview(
+    next: PreviewCommit = { text, segmentSeeds, lookSeed },
+  ) {
+    setPreviewCommit(next);
+  }
+
+  // Restore a saved draft into the preview once; typing after that stays offline until Update.
+  useEffect(() => {
+    if (!hydrated || autoCommittedRef.current || mode !== "text") return;
+    autoCommittedRef.current = true;
+    if (text.trim()) commitPreview({ text, segmentSeeds, lookSeed });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
+  // Text box grows with content up to a viewport cap, then scrolls (avoids huge DOM height).
   useLayoutEffect(() => {
     const el = textFieldRef.current;
     if (!el || mode !== "text") return;
     const fitHeight = () => {
       const scrollY = window.scrollY;
       el.style.height = "auto";
-      el.style.height = `${el.scrollHeight + 2}px`;
+      const cap = Math.max(192, Math.round(window.innerHeight * 0.55));
+      const needed = el.scrollHeight + 2;
+      el.style.height = `${Math.min(needed, cap)}px`;
+      el.style.overflowY = needed > cap ? "auto" : "hidden";
       // Collapsing to "auto" for a frame can shorten the page and make it jump.
       if (window.scrollY !== scrollY) window.scrollTo({ top: scrollY });
     };
@@ -248,17 +294,28 @@ export function CreateEditor({
   }, [syncSelection, mode]);
 
   function changeText(raw: string) {
-    const next = normalizeEditorText(raw);
+    let next = normalizeEditorText(raw);
+    if (next.length > MAX_TEXT_LEN) {
+      next = next.slice(0, MAX_TEXT_LEN);
+      setTextError(`Text is limited to ${MAX_TEXT_LEN.toLocaleString()} characters.`);
+    } else if (textError) {
+      setTextError(null);
+    }
     const prev = text;
     setSegmentSeeds((runs) => applyTextEdit(runs, prev, next, freshLookSeed()));
     setTextOverride(next);
     writeDraft(next);
-    if (textError) setTextError(null);
     if (generateSuccess) setGenerateSuccess(null);
   }
 
   function clearText() {
-    changeText("");
+    const clearedSeeds = initialSegmentSeeds("");
+    setSeedsOverride(clearedSeeds);
+    setTextOverride("");
+    writeDraft("");
+    commitPreview({ text: "", segmentSeeds: clearedSeeds, lookSeed });
+    if (textError) setTextError(null);
+    if (generateSuccess) setGenerateSuccess(null);
     (mode === "page" ? pageInputRef.current : textFieldRef.current)?.focus();
   }
 
@@ -269,7 +326,9 @@ export function CreateEditor({
     } catch {
       /* ignore */
     }
-    if (next === "page") {
+    if (next === "text") {
+      commitPreview({ text, segmentSeeds, lookSeed });
+    } else {
       requestAnimationFrame(() => {
         const el = pageInputRef.current;
         if (!el) return;
@@ -282,9 +341,11 @@ export function CreateEditor({
   /** Whole-page look change. Typing never does this; reopening the app does. */
   function shuffleLook() {
     const next = freshLookSeed();
+    const nextSeeds = initialSegmentSeeds(text);
     writeSessionLookSeed(next);
     setSeedOverride(next);
-    setSeedsOverride(initialSegmentSeeds(text));
+    setSeedsOverride(nextSeeds);
+    if (mode === "text") commitPreview({ text, segmentSeeds: nextSeeds, lookSeed: next });
   }
 
   /** Reshuffle only the highlighted span; everything else stays put. */
@@ -293,7 +354,9 @@ export function CreateEditor({
     const start = el ? el.selectionStart : sel.start;
     const end = el ? el.selectionEnd : sel.end;
     if (end <= start) return;
-    setSegmentSeeds((prev) => upsertSegmentSeed(prev, start, end, freshLookSeed()));
+    const nextSeeds = upsertSegmentSeed(segmentSeeds, start, end, freshLookSeed());
+    setSeedsOverride(nextSeeds);
+    if (mode === "text") commitPreview({ text, segmentSeeds: nextSeeds, lookSeed });
     el?.focus({ preventScroll: true });
   }
 
@@ -612,11 +675,17 @@ export function CreateEditor({
       </div>
       <p className="text-xs text-ink-faint">
         {mode === "text"
-          ? "Type here and the page on the right follows along."
+          ? "Type or paste freely, then update the preview when you’re ready."
           : "Click the page and type straight onto it."}
       </p>
     </div>
   );
+
+  const charCount = text.length;
+  const charCountLabel =
+    charCount === 0
+      ? null
+      : `${charCount.toLocaleString()} character${charCount === 1 ? "" : "s"}`;
 
   const busyLabel = genBusy === "pdf" ? "Creating PDF…" : "Preparing notebook…";
 
@@ -626,7 +695,7 @@ export function CreateEditor({
         <div className="min-w-0 max-w-xl flex-1 basis-[14rem]">
           <h1 className="font-display text-3xl text-ink sm:text-4xl">Write</h1>
           <p className="mt-1 text-ink-muted">
-            Type or paste anything. The page shows exactly what you’ll download.
+            Type or paste anything. Download matches the handwriting preview.
           </p>
         </div>
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
@@ -692,17 +761,41 @@ export function CreateEditor({
                 id="create-text"
                 ref={textFieldRef}
                 rows={8}
-                className="field block min-h-[12rem] resize-none overflow-hidden text-base font-medium leading-relaxed sm:min-h-[16rem]"
+                className="field block min-h-[12rem] resize-none text-base font-medium leading-relaxed sm:min-h-[16rem]"
                 value={text}
                 onChange={(e) => changeText(e.target.value)}
                 onSelect={syncSelection}
                 placeholder="Start typing or paste your notes…"
                 spellCheck
               />
-              <p className="text-xs text-ink-faint">Saved on this device as you type.</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-ink-faint">
+                  {charCountLabel
+                    ? `Saved on this device · ${charCountLabel}`
+                    : "Saved on this device as you type."}
+                </p>
+                <button
+                  type="button"
+                  className={`btn !py-1.5 text-sm ${
+                    previewStale && text.trim() ? "btn-primary" : "btn-secondary"
+                  }`}
+                  onClick={() => commitPreview()}
+                  disabled={!previewStale || preview.busy}
+                  title={
+                    previewStale
+                      ? "Refresh the handwriting preview with your current text"
+                      : "Preview already matches your text"
+                  }
+                >
+                  {preview.busy ? "Updating…" : previewStale ? "Update preview" : "Preview up to date"}
+                </button>
+              </div>
             </div>
             {textError && (
-              <Alert tone="error" title="Nothing to write yet">
+              <Alert
+                tone="error"
+                title={text.trim() ? "Text too long" : "Nothing to write yet"}
+              >
                 {textError}
               </Alert>
             )}
@@ -717,7 +810,13 @@ export function CreateEditor({
             onPageIndex={preview.setPageIndex}
             busy={preview.busy}
             error={preview.error}
-            caption="Live preview · matches your download"
+            caption={
+              previewStale && text.trim()
+                ? "Preview is behind your text · update when ready"
+                : previewCommit?.text.trim()
+                  ? "Preview · matches your download"
+                  : "Preview · update when you’re ready"
+            }
           />
         </div>
       ) : (

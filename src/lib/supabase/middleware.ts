@@ -72,8 +72,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Signed-in users leave guest surfaces for the app.
-  if (user && (isAuthEntryPath(path) || path === "/")) {
+  // Signed-in users leave auth entry pages for the app (landing "/" stays available).
+  if (user && isAuthEntryPath(path)) {
     const url = request.nextUrl.clone();
     const next = safeNextPath(request.nextUrl.searchParams.get("next"), "");
     url.pathname = next || (await appHomeForUser(supabase, user.id));

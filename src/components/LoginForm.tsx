@@ -173,10 +173,7 @@ export function LoginForm() {
         <p className="text-center text-xs text-ink-faint">Checking your account…</p>
       ) : (
         <p className="text-center text-sm text-ink-muted">
-          No account?{" "}
-          <Link className="font-semibold text-accent" href="/signup">
-            Create one
-          </Link>
+          Private preview — existing accounts only.
         </p>
       )}
     </form>

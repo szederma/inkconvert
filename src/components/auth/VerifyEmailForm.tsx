@@ -198,8 +198,8 @@ export function VerifyEmailForm({ email: initialEmail }: { email: string }) {
         </button>
         <p>
           Wrong address?{" "}
-          <Link href="/signup" className="font-semibold text-accent">
-            Create account again
+          <Link href="/login" className="font-semibold text-accent">
+            Back to log in
           </Link>
         </p>
       </div>

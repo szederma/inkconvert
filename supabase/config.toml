@@ -13,8 +13,14 @@ max_client_conn = 200
 
 [auth]
 enabled = true
-site_url = "http://localhost:3010"
+site_url = "https://inkconvert.vercel.app"
 additional_redirect_urls = [
+  "https://inkconvert.vercel.app",
+  "https://inkconvert.vercel.app/**",
+  "https://inkconvert.vercel.app/auth/callback",
+  "https://inkconvert.vercel.app/verify-email",
+  "https://*.vercel.app",
+  "https://*.vercel.app/**",
   "http://localhost:3010",
   "http://localhost:3010/**",
   "http://localhost:3010/auth/callback",

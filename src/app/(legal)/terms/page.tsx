@@ -20,8 +20,9 @@ const sections: LegalSection[] = [
         <p>
           These Terms of Service (&quot;Terms&quot;) govern your use of InkConvert, the website and app that turns
           typed text into handwriting based on samples of your own handwriting (the &quot;Service&quot;). The Service
-          is provided by <strong>{OPERATOR.name}</strong>, {OPERATOR.address} (&quot;we&quot;, &quot;us&quot;). Full
-          contact details are in the <Link href="/imprint">Legal notice</Link>.
+          is provided by <strong>{OPERATOR.name}</strong>
+          {OPERATOR.address ? <>, {OPERATOR.address}</> : null} (&quot;we&quot;, &quot;us&quot;), an individual
+          based in {OPERATOR.country}. Full contact details are in the <Link href="/imprint">Legal notice</Link>.
         </p>
         <p>
           By creating an account you agree to these Terms. How we handle personal data is explained in our{" "}
@@ -228,7 +229,13 @@ const sections: LegalSection[] = [
     title: "Contact",
     body: (
       <p>
-        Questions about these Terms: {mail}, or by post to {OPERATOR.name}, {OPERATOR.address}.
+        Questions about these Terms: {mail}
+        {OPERATOR.address ? (
+          <>
+            , or by post to {OPERATOR.name}, {OPERATOR.address}
+          </>
+        ) : null}
+        .
       </p>
     ),
   },

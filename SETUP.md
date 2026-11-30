@@ -32,10 +32,12 @@ npm run db:schema
 
 ## 3. Auth
 
-Authentication → URL Configuration:
+Authentication → URL Configuration (or `npx supabase config push --yes` from this repo):
 
-- Site URL: `http://localhost:3010`
+- Site URL: `https://inkconvert.vercel.app`
 - Redirect allow list should include:
+  - `https://inkconvert.vercel.app/**`
+  - `https://*.vercel.app/**` (preview deployments)
   - `http://localhost:3010/**`
   - `http://127.0.0.1:3010/**`
   - `http://YOUR_LAN_IP:3010/**` (e.g. `http://192.168.1.130:3010/**`)

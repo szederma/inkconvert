@@ -50,3 +50,7 @@ AGENTS.md
 
 # Supabase CLI local cache (may contain connection strings)
 supabase/.temp/
+
+.vercel
+.env*
+!.env.example

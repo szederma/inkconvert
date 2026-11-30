@@ -14,6 +14,8 @@ import { HandLine, WRITE_MS, sequence } from "@/components/landing/Hand";
 import { handFont } from "@/components/landing/fonts";
 import { INK_COLORS } from "@/lib/ink/papers";
 import { LegalLinks } from "@/components/legal/LegalLinks";
+import { getHeaderState } from "@/lib/headerState";
+import { SIGNUPS_ENABLED } from "@/lib/auth/registration";
 
 const rise = (ms: number) => ({ "--rise-delay": `${ms}ms` }) as CSSProperties;
 
@@ -104,12 +106,19 @@ export default async function HomePage({
 }) {
   const params = (await searchParams) ?? {};
   const deleted = params.deleted === "1" || params.deleted === "true";
+  const { signedIn, ready } = await getHeaderState();
+  const appHref = ready ? "/create" : "/onboarding";
+  const primaryCta = signedIn
+    ? { href: appHref, label: ready ? "Continue writing" : "Continue setup" }
+    : SIGNUPS_ENABLED
+      ? { href: "/signup", label: "Create your handwriting" }
+      : { href: "/login", label: "Log in" };
   const greet = sequence(GREETINGS, 300, WRITE_MS, 160);
   const closing = sequence(["Write once.", "Type forever."], 350, 70, 260);
 
   return (
     <div className={`${handFont.variable} relative flex min-h-full flex-col overflow-x-clip`}>
-      <SiteHeader signedIn={false} />
+      <SiteHeader signedIn={signedIn} ready={ready} />
 
       <main className="flex-1">
         {deleted ? (
@@ -157,8 +166,8 @@ export default async function HomePage({
               can erase, move and recolour, in every language you write.
             </p>
             <div className="rise mt-9 flex flex-wrap items-center gap-3" style={rise(260)}>
-              <Link href="/signup" className="btn btn-primary !px-6">
-                Create your handwriting
+              <Link href={primaryCta.href} className="btn btn-primary !px-6">
+                {primaryCta.label}
               </Link>
               <a href="#how" className="btn btn-secondary">
                 See how it works
@@ -369,15 +378,27 @@ export default async function HomePage({
                   written them yourself.
                 </p>
                 <div className="rise mt-9 flex flex-wrap gap-3" style={rise(180)}>
-                  <Link href="/signup" className="btn !bg-[#f3efe6] !px-6 !text-[#1d1b18] hover:!bg-white">
-                    Create your handwriting
-                  </Link>
                   <Link
-                    href="/login"
-                    className="btn border-[#f3efe6]/25 text-[#f3efe6] hover:border-[#f3efe6]/60"
+                    href={primaryCta.href}
+                    className="btn !bg-[#f3efe6] !px-6 !text-[#1d1b18] hover:!bg-white"
                   >
-                    Log in
+                    {primaryCta.label}
                   </Link>
+                  {signedIn ? (
+                    <Link
+                      href="/account"
+                      className="btn border-[#f3efe6]/25 text-[#f3efe6] hover:border-[#f3efe6]/60"
+                    >
+                      Account
+                    </Link>
+                  ) : SIGNUPS_ENABLED ? (
+                    <Link
+                      href="/login"
+                      className="btn border-[#f3efe6]/25 text-[#f3efe6] hover:border-[#f3efe6]/60"
+                    >
+                      Log in
+                    </Link>
+                  ) : null}
                 </div>
               </div>
               <div
@@ -409,12 +430,27 @@ export default async function HomePage({
           <a href="#faq" className="hover:text-ink">
             Questions
           </a>
-          <Link href="/login" className="hover:text-ink">
-            Log in
-          </Link>
-          <Link href="/signup" className="hover:text-ink">
-            Create account
-          </Link>
+          {signedIn ? (
+            <>
+              <Link href={appHref} className="hover:text-ink">
+                {ready ? "Write" : "Setup"}
+              </Link>
+              <Link href="/account" className="hover:text-ink">
+                Account
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link href="/login" className="hover:text-ink">
+                Log in
+              </Link>
+              {SIGNUPS_ENABLED ? (
+                <Link href="/signup" className="hover:text-ink">
+                  Create account
+                </Link>
+              ) : null}
+            </>
+          )}
         </nav>
         <div className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line/70 pt-4 text-xs">
           <p>GoodNotes is a trademark of its respective owner. InkConvert is not affiliated with it.</p>

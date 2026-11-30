@@ -4,9 +4,14 @@ import { cookies } from "next/headers";
 import { assertInkConvertSupabase, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 import { lanSafeCookieOptions } from "@/lib/supabase/cookies";
 import { LEGAL_DOCS, MIN_AGE } from "@/lib/legal/config";
+import { SIGNUPS_CLOSED_MESSAGE, SIGNUPS_ENABLED } from "@/lib/auth/registration";
 
 export async function POST(request: Request) {
   try {
+    if (!SIGNUPS_ENABLED) {
+      return NextResponse.json({ error: SIGNUPS_CLOSED_MESSAGE }, { status: 403 });
+    }
+
     assertInkConvertSupabase();
     const body = await request.json();
     const email = String(body.email ?? "").trim();

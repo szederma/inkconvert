@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { SignOutButton } from "./SignOutButton";
+import { SIGNUPS_ENABLED } from "@/lib/auth/registration";
 
 const NAV = [
   { href: "/create", label: "Write" },
@@ -23,7 +24,10 @@ export function SiteHeader({
   const pathname = usePathname();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const home = signedIn ? (ready ? "/create" : "/onboarding") : "/";
+  const appHome = signedIn ? (ready ? "/create" : "/onboarding") : "/";
+  /** On the marketing home, keep the brand link here so signed-in users can stay on the landing page. */
+  const home = pathname === "/" ? "/" : appHome;
+  const onLanding = pathname === "/";
 
   function go(href: string) {
     if (pathname === href) return;
@@ -74,6 +78,17 @@ export function SiteHeader({
       {signedIn ? (
         ready ? (
           <div className="flex w-full flex-wrap items-center justify-between gap-1 text-sm text-ink-muted md:w-auto md:justify-end md:gap-4">
+            {onLanding ? (
+              <div className="mr-1 hidden items-center gap-1 lg:flex">
+                <a href="#how" className="nav-pill rounded-full px-3 py-1.5 transition-colors hover:bg-white/60">
+                  How it works
+                </a>
+                <a href="#faq" className="nav-pill rounded-full px-3 py-1.5 transition-colors hover:bg-white/60">
+                  Questions
+                </a>
+                <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
+              </div>
+            ) : null}
             <nav className="flex flex-wrap items-center gap-0.5 sm:gap-1" aria-label="Main">
               {NAV.map((item) => navLink(item.href, item.label))}
             </nav>
@@ -81,8 +96,13 @@ export function SiteHeader({
             {navLink("/account", "Account")}
           </div>
         ) : (
-          <div className="flex items-center gap-1 text-sm text-ink-muted">
+          <div className="flex flex-wrap items-center gap-1 text-sm text-ink-muted">
             <span className="mr-2 hidden text-ink-faint sm:inline">Setting up your handwriting</span>
+            {onLanding ? (
+              <Link className="btn btn-primary" href="/onboarding" prefetch>
+                Continue setup
+              </Link>
+            ) : null}
             {pathname.startsWith("/account") && navLink("/onboarding", "Back to setup")}
             {navLink("/account", "Account")}
             <SignOutButton className="nav-pill" />
@@ -90,7 +110,7 @@ export function SiteHeader({
         )
       ) : (
         <nav className="flex items-center gap-2 text-sm" aria-label="Main">
-          {pathname === "/" ? (
+          {onLanding ? (
             <div className="mr-3 hidden items-center gap-1 text-ink-muted lg:flex">
               <a href="#how" className="nav-pill rounded-full px-3 py-1.5 transition-colors hover:bg-white/60">
                 How it works
@@ -103,12 +123,14 @@ export function SiteHeader({
               </a>
             </div>
           ) : null}
-          <Link className="btn btn-secondary" href="/login" prefetch>
+          <Link className={SIGNUPS_ENABLED ? "btn btn-secondary" : "btn btn-primary"} href="/login" prefetch>
             Log in
           </Link>
-          <Link className="btn btn-primary" href="/signup" prefetch>
-            Create account
-          </Link>
+          {SIGNUPS_ENABLED ? (
+            <Link className="btn btn-primary" href="/signup" prefetch>
+              Create account
+            </Link>
+          ) : null}
         </nav>
       )}
     </header>

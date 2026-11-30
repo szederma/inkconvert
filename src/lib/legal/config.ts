@@ -1,17 +1,21 @@
 /**
  * Everything the legal documents say about who runs InkConvert.
  * Values wrapped in [brackets] are placeholders: the legal pages show a warning until they are filled in.
+ * Postal address is optional for an individual (personal) operator — contact is by email.
  */
 export const OPERATOR = {
-  /** Person or company that runs the service (the GDPR "controller"). */
-  name: "[Operator name or company name]",
-  /** Postal address where the operator can be reached. */
-  address: "[Street, postcode, city, country]",
+  /** Natural person who runs the service (GDPR "controller") — not a company. */
+  name: "Mátyás Szederkényi",
+  /**
+   * Optional postal address. Leave "" for a personal project contacted by email only.
+   * Companies should set a full street address.
+   */
+  address: "",
   /** Address for support, privacy and legal requests. */
-  email: "[contact@example.com]",
-  /** Company registration number, or "" for an individual. */
+  email: "matyas.szederkenyi@gmail.com",
+  /** Company registration number — empty: personal / individual project. */
   registration: "",
-  /** VAT or tax number, or "" if none. */
+  /** VAT or tax number — empty: no company / no VAT registration. */
   vatId: "",
   /** Country whose law governs the Terms. */
   country: "Hungary",
@@ -35,10 +39,10 @@ export const PROCESSORS = [
     url: "https://supabase.com/privacy",
   },
   {
-    name: "[Hosting provider]",
+    name: "Vercel Inc.",
     role: "Runs the website and the handwriting engine",
-    location: "[Server location]",
-    url: "",
+    location: "Primary serverless region: Washington, D.C., USA (iad1), plus a global edge network",
+    url: "https://vercel.com/legal/privacy-policy",
   },
 ] as const;
 
@@ -62,10 +66,11 @@ export function isPlaceholder(value: string) {
   return /^\[.*\]$/.test(value.trim());
 }
 
-/** True while any operator detail still needs filling in. */
+/** True while any required operator detail still needs filling in. */
 export function hasLegalPlaceholders() {
   return (
-    [OPERATOR.name, OPERATOR.address, OPERATOR.email].some(isPlaceholder) ||
+    [OPERATOR.name, OPERATOR.email].some(isPlaceholder) ||
+    (OPERATOR.address.length > 0 && isPlaceholder(OPERATOR.address)) ||
     PROCESSORS.some((p) => isPlaceholder(p.name) || isPlaceholder(p.location))
   );
 }
