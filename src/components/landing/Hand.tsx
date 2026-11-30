@@ -19,10 +19,18 @@ function PenIcon() {
 /** Writing pace of the handwriting reveals, in ms per character. */
 export const WRITE_MS = 52;
 /** Typing pace of the typed-text reveals, in ms per character. */
-export const TYPE_MS = 34;
+export const TYPE_MS = 28;
+/** Ink-bloom pace when typed text converts into handwriting. */
+export const BLOOM_MS = 34;
 
 export function lineDuration(text: string, msPerChar = WRITE_MS) {
   return Math.max(420, [...text].length * msPerChar);
+}
+
+/** Deterministic 0–1 drift so SSR and client match. */
+function charDrift(i: number) {
+  const n = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+  return n - Math.floor(n);
 }
 
 /** One line of handwriting that writes itself once its `Reveal` plays. */
@@ -52,12 +60,75 @@ export function HandLine({
   );
 }
 
+/**
+ * Handwriting that materialises letter by letter with a soft ink bloom —
+ * feels generated, not traced by a pen.
+ */
+export function InkBloomLine({
+  text,
+  delay = 0,
+  msPerChar = BLOOM_MS,
+  className = "",
+}: {
+  text: string;
+  delay?: number;
+  msPerChar?: number;
+  className?: string;
+}) {
+  const chars = [...text];
+  return (
+    <span className={`ink-bloom ${className}`}>
+      {chars.map((ch, i) => {
+        const r = charDrift(i + text.length);
+        const style: Timed = {
+          "--d": `${delay + i * msPerChar}ms`,
+          "--rx": `${((r - 0.5) * 4.2).toFixed(2)}deg`,
+          "--dy": `${((r - 0.5) * 0.1).toFixed(3)}em`,
+        };
+        return (
+          <span key={`${i}-${ch}`} className="ink-bloom-ch" style={style}>
+            {ch === " " ? "\u00A0" : ch}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 /** One line of typed text that appears key by key. */
 export function TypedLine({ text, delay = 0, className = "" }: { text: string; delay?: number; className?: string }) {
   const n = Math.max(1, [...text].length);
   const style: Timed = { "--d": `${delay}ms`, "--t": `${lineDuration(text, TYPE_MS)}ms`, "--n": String(n) };
   return (
     <span className={`type-line inline-block whitespace-nowrap ${className}`} style={style}>
+      {text}
+    </span>
+  );
+}
+
+/**
+ * Typed line that types in, then soft-dissolves so handwriting can bloom through it.
+ */
+export function TypedMorphLine({
+  text,
+  typeDelay = 0,
+  dissolveDelay,
+  className = "",
+}: {
+  text: string;
+  typeDelay?: number;
+  dissolveDelay: number;
+  className?: string;
+}) {
+  const n = Math.max(1, [...text].length);
+  const style: Timed = {
+    "--d": `${typeDelay}ms`,
+    "--t": `${lineDuration(text, TYPE_MS)}ms`,
+    "--n": String(n),
+    "--dissolve-d": `${dissolveDelay}ms`,
+  };
+  return (
+    <span className={`type-morph inline-block whitespace-nowrap ${className}`} style={style}>
       {text}
     </span>
   );

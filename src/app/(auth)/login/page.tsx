@@ -1,15 +1,12 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/LoginForm";
+import { AuthShell } from "@/components/auth/AuthShell";
 
 export const metadata = { title: "Log in · InkConvert" };
 
 export default function LoginPage() {
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-5 py-10">
-      <Link href="/" className="font-display mb-10 text-xl">
-        InkConvert
-      </Link>
+    <AuthShell>
       <Suspense
         fallback={
           <div className="panel mx-auto w-full max-w-md space-y-4 p-7">
@@ -20,6 +17,6 @@ export default function LoginPage() {
       >
         <LoginForm />
       </Suspense>
-    </div>
+    </AuthShell>
   );
 }

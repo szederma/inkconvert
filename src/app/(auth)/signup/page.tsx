@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { SIGNUPS_CLOSED_MESSAGE, SIGNUPS_ENABLED } from "@/lib/auth/registration";
 import { SignupForm } from "./SignupForm";
 
 export default function SignupPage() {
   if (!SIGNUPS_ENABLED) {
     return (
-      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-5 py-10">
-        <Link href="/" className="mb-10 font-display text-xl">
-          InkConvert
-        </Link>
+      <AuthShell>
         <div className="panel mx-auto w-full max-w-md space-y-5 p-7">
           <div>
             <h1 className="font-display text-3xl text-ink">Private preview</h1>
@@ -27,7 +25,7 @@ export default function SignupPage() {
             </Link>
           </p>
         </div>
-      </div>
+      </AuthShell>
     );
   }
 

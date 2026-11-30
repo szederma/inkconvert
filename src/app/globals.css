@@ -585,6 +585,132 @@ svg[data-ink-writing][data-done] .ink-note {
   transform: none;
 }
 
+/*
+ * Auth doodle: like the hero handwriting, each pen line blooms in from a soft blue blur,
+ * left to right under a light sweep; then the hand waves, the eyes blink and the marks sway.
+ */
+.doodle-hand {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: doodleWave 1.5s cubic-bezier(0.45, 0, 0.55, 1) 1.9s 2;
+}
+.doodle-bloom {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
+  will-change: opacity, filter, transform;
+  animation: doodleBloom 900ms cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) forwards;
+}
+@keyframes doodleBloom {
+  0% {
+    opacity: 0;
+    filter: blur(14px) drop-shadow(0 0 22px rgba(31, 63, 122, 0.45));
+    transform: translateY(18px) scale(0.9);
+  }
+  48% {
+    opacity: 1;
+    filter: blur(1.6px) drop-shadow(0 0 14px rgba(31, 63, 122, 0.25));
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0) drop-shadow(0 0 0 rgba(31, 63, 122, 0));
+    transform: none;
+  }
+}
+.doodle-fill {
+  opacity: 0;
+  animation: doodleFillIn 700ms ease-out var(--d, 0ms) forwards;
+}
+@keyframes doodleFillIn {
+  to {
+    opacity: 1;
+  }
+}
+.doodle-sheet .ink-sweep {
+  animation: inkSweep 1700ms cubic-bezier(0.22, 1, 0.36, 1) 150ms forwards;
+}
+.doodle-sheet .ink-spark {
+  inset: 14% 10% 34% 22%;
+  animation: inkSpark 1600ms cubic-bezier(0.22, 1, 0.36, 1) 350ms forwards;
+}
+@keyframes doodleWave {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: rotate(-7deg);
+  }
+  55% {
+    transform: rotate(5deg);
+  }
+  80% {
+    transform: rotate(-3deg);
+  }
+}
+.doodle-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: doodleBlink 5.2s ease-in-out 3.2s infinite;
+}
+@keyframes doodleBlink {
+  0%,
+  93%,
+  100% {
+    transform: none;
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+.doodle-marks path {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation:
+    doodleMarkIn 500ms cubic-bezier(0.16, 1, 0.3, 1) 1.8s forwards,
+    doodleMarkSway 2.4s ease-in-out 2.3s infinite;
+}
+.doodle-marks path + path {
+  animation-delay: 1.92s, 2.42s;
+}
+@keyframes doodleMarkIn {
+  from {
+    opacity: 0;
+    translate: -4px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes doodleMarkSway {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateX(2.5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doodle-bloom,
+  .doodle-fill,
+  .doodle-hand,
+  .doodle-eyes,
+  .doodle-marks path {
+    opacity: 1;
+    filter: none;
+    transform: none;
+    animation: none;
+  }
+  .doodle-sheet .ink-sweep,
+  .doodle-sheet .ink-spark {
+    opacity: 0;
+    animation: none;
+  }
+}
+
 /* ---------- Landing ---------- */
 
 .font-hand {
@@ -708,6 +834,218 @@ svg[data-ink-writing][data-done] .ink-note {
 }
 [data-reveal][data-play] .type-line {
   animation: hwWrite var(--t) steps(var(--n), end) var(--d) forwards;
+}
+
+/* Hero: typed text types in, then soft-dissolves into handwriting. */
+.type-morph-face {
+  font-size: 0.98rem;
+  line-height: 1;
+  letter-spacing: -0.012em;
+  color: #2a2722;
+  font-weight: 450;
+}
+@media (min-width: 640px) {
+  .type-morph-face {
+    font-size: 1.05rem;
+  }
+}
+[data-reveal] .type-morph {
+  clip-path: inset(0 100% 0 0);
+  opacity: 1;
+  filter: blur(0);
+  will-change: clip-path, opacity, filter, transform;
+}
+[data-reveal][data-play] .type-morph {
+  animation:
+    hwWrite var(--t) steps(var(--n), end) var(--d) forwards,
+    typeDissolve 780ms cubic-bezier(0.22, 1, 0.36, 1) var(--dissolve-d) forwards;
+}
+@keyframes typeDissolve {
+  0% {
+    opacity: 1;
+    filter: blur(0) brightness(1);
+    transform: translateY(0) scale(1);
+    letter-spacing: -0.012em;
+  }
+  40% {
+    opacity: 0.55;
+    filter: blur(1.5px) brightness(1.15);
+    letter-spacing: 0.02em;
+  }
+  100% {
+    opacity: 0;
+    filter: blur(5px) brightness(1.35);
+    transform: translateY(-0.1em) scale(1.03);
+    letter-spacing: 0.06em;
+  }
+}
+
+/* Generated ink: each glyph blooms in with soft blur → sharp. */
+.ink-bloom {
+  display: inline-block;
+  white-space: nowrap;
+}
+.ink-bloom-ch {
+  display: inline-block;
+  opacity: 0;
+  filter: blur(5px);
+  transform: translateY(var(--dy, 0.08em)) rotate(var(--rx, 0deg)) scale(0.88);
+  transform-origin: 50% 85%;
+  text-shadow: 0 0 0 transparent;
+  will-change: opacity, filter, transform, text-shadow;
+}
+[data-reveal][data-play] .ink-bloom-ch {
+  animation: inkBloom 620ms cubic-bezier(0.16, 1, 0.3, 1) var(--d) forwards;
+}
+@keyframes inkBloom {
+  0% {
+    opacity: 0;
+    filter: blur(7px);
+    transform: translateY(0.16em) rotate(var(--rx, 0deg)) scale(0.82);
+    text-shadow: 0 0 12px rgba(31, 63, 122, 0.35);
+  }
+  48% {
+    opacity: 1;
+    filter: blur(0.8px);
+    text-shadow: 0 0 8px rgba(31, 63, 122, 0.22);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(var(--dy, 0)) rotate(var(--rx, 0deg)) scale(1);
+    text-shadow: 0 0 0 transparent;
+  }
+}
+
+/* Soft luminous wash when typed becomes ink. */
+.ink-sweep {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    transparent 38%,
+    rgba(185, 205, 240, 0.22) 48%,
+    rgba(255, 252, 245, 0.55) 52%,
+    rgba(185, 205, 240, 0.2) 56%,
+    transparent 66%,
+    transparent 100%
+  );
+  background-size: 240% 100%;
+  background-position: 130% 0;
+}
+[data-reveal][data-play] .ink-sweep {
+  animation: inkSweep 1200ms cubic-bezier(0.22, 1, 0.36, 1) var(--d) forwards;
+}
+@keyframes inkSweep {
+  0% {
+    opacity: 0;
+    background-position: 130% 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: -50% 0;
+  }
+}
+
+/* Tiny ink motes that bloom during conversion. */
+.ink-spark {
+  pointer-events: none;
+  position: absolute;
+  inset: 18% 12% 28% 18%;
+  z-index: 2;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 18% 35%, rgba(31, 75, 122, 0.35) 0 1.1px, transparent 1.6px),
+    radial-gradient(circle at 42% 62%, rgba(31, 75, 122, 0.28) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 67% 28%, rgba(31, 75, 122, 0.32) 0 1.2px, transparent 1.7px),
+    radial-gradient(circle at 81% 55%, rgba(31, 75, 122, 0.22) 0 0.9px, transparent 1.4px),
+    radial-gradient(circle at 55% 78%, rgba(31, 75, 122, 0.26) 0 1px, transparent 1.5px);
+  filter: blur(0.2px);
+}
+[data-reveal][data-play] .ink-spark {
+  animation: inkSpark 1400ms cubic-bezier(0.22, 1, 0.36, 1) var(--d) forwards;
+}
+@keyframes inkSpark {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+/* Ambient glow behind the device during conversion. */
+.hero-glow {
+  opacity: 0;
+  background: radial-gradient(ellipse at 55% 45%, rgba(31, 75, 122, 0.2), transparent 68%);
+  filter: blur(10px);
+}
+[data-reveal][data-play] .hero-glow {
+  animation: heroGlow 2.6s cubic-bezier(0.22, 1, 0.36, 1) var(--d) forwards;
+}
+@keyframes heroGlow {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.3;
+    transform: scale(1.06);
+  }
+}
+
+/* Stacked status chips — only one visible at a time. */
+.hero-status {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 253, 249, 0.94);
+  padding: 0.35rem 0.85rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  box-shadow: 0 12px 28px -18px rgba(28, 26, 23, 0.45);
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  pointer-events: none;
+}
+.hero-status-done {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: color-mix(in srgb, var(--accent-soft) 55%, #fffdf9);
+}
+[data-reveal][data-play] .hero-status:not(.hero-status-done) {
+  animation:
+    cueIn 480ms cubic-bezier(0.16, 1, 0.3, 1) var(--d) forwards,
+    cueOut 360ms cubic-bezier(0.4, 0, 0.2, 1) var(--out) forwards;
+}
+[data-reveal][data-play] .hero-status-done {
+  animation: cueIn 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--d) forwards;
+}
+@keyframes cueOut {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
 }
 
 /* Elements that appear at a set moment in a sequence. */
@@ -900,6 +1238,30 @@ svg[data-ink-writing][data-done] .ink-note {
   [data-reveal] .type-line {
     clip-path: none;
     animation: none;
+  }
+  [data-reveal] .type-morph {
+    clip-path: none;
+    opacity: 0;
+    filter: none;
+    transform: none;
+    animation: none;
+  }
+  [data-reveal] .ink-bloom-ch {
+    opacity: 1;
+    filter: none;
+    transform: translateY(var(--dy, 0)) rotate(var(--rx, 0deg));
+    animation: none;
+  }
+  [data-reveal] .hero-status,
+  [data-reveal] .hero-glow,
+  [data-reveal] .ink-sweep,
+  [data-reveal] .ink-spark {
+    opacity: 0;
+    animation: none;
+  }
+  [data-reveal] .hero-status-done {
+    opacity: 1;
+    transform: none;
   }
   .ul-draw path {
     stroke-dashoffset: 0;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { Alert, friendlyError } from "@/components/ui/Alert";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { ConsentCheckbox } from "@/components/legal/ConsentCheckbox";
 import { MIN_AGE } from "@/lib/legal/config";
 
@@ -89,10 +90,7 @@ export function SignupForm() {
   }
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-5 py-10">
-      <Link href="/" className="mb-10 font-display text-xl">
-        InkConvert
-      </Link>
+    <AuthShell>
       <form onSubmit={onSubmit} className="panel mx-auto w-full max-w-md space-y-4 p-7" noValidate>
         <div>
           <h1 className="font-display text-3xl text-ink">Create account</h1>
@@ -165,6 +163,6 @@ export function SignupForm() {
           </Link>
         </p>
       </form>
-    </div>
+    </AuthShell>
   );
 }
