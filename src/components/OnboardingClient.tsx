@@ -17,6 +17,7 @@ import { SheetIllustration } from "@/components/onboarding/illustrations";
 import { WritingTips } from "@/components/onboarding/WritingTips";
 import { LettersClient, type LetterSample } from "@/components/LettersClient";
 import { PreferencesEditor } from "@/components/PreferencesEditor";
+import { SetupSuccess } from "@/components/setup/SetupSuccess";
 import type { HandMetrics } from "@/lib/enrollment/handMetrics";
 import type { CreatePreferences } from "@/lib/ink/preferences";
 import {
@@ -186,6 +187,10 @@ export function OnboardingClient({
   const [result, setResult] = useState<UploadResult | null>(null);
   const [prevPct, setPrevPct] = useState(0);
   const [progressView, setProgressView] = useState(false);
+  const [success, setSuccess] = useState<{
+    preferences: CreatePreferences;
+    handSvg: string | null;
+  } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
 
@@ -317,12 +322,30 @@ export function OnboardingClient({
   const sheetName = `InkConvert-sheet-${langs.join("-")}.goodnotes`;
   const stepperMax = ready ? Math.max(maxReached, LAST) : Math.min(maxReached, UPLOAD);
 
+  if (success) {
+    return (
+      <div
+        ref={rootRef}
+        className="onboarding-shell setup-success-page mx-auto flex w-full max-w-[52rem] scroll-mt-4 items-center justify-center"
+      >
+        <SetupSuccess
+          preferences={success.preferences}
+          handSvg={success.handSvg ?? ""}
+          onContinue={() => router.push("/create")}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       ref={rootRef}
       className="onboarding-shell mx-auto w-full max-w-[52rem] scroll-mt-4 space-y-5 overflow-x-clip pt-1 sm:space-y-6 sm:pt-2"
     >
       <div className="fade-in">
+        <p className="mb-2 text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-ink-faint">
+          Setup · step {step + 1} of {STEPS.length}
+        </p>
         <h1 className="font-display text-[1.7rem] leading-[1.15] text-ink sm:text-[2.15rem] md:text-4xl">
           Teach InkConvert your handwriting
         </h1>
@@ -608,6 +631,10 @@ export function OnboardingClient({
             setup
             embedded
             onBackToLetters={() => go(LETTERS)}
+            onSetupComplete={(payload) => {
+              setSuccess(payload);
+              rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
           />
         )}
       </section>

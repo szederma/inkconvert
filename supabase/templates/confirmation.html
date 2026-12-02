@@ -3,51 +3,72 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
     <title>Confirm your email · InkConvert</title>
+    <!-- Preheader -->
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">
+      Your InkConvert confirmation code is {{ .Token }}. It expires in about an hour.
+    </div>
   </head>
-  <body style="margin:0;padding:0;background:#f3efe6;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#1c1a17;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3efe6;padding:32px 16px;">
+  <body style="margin:0;padding:0;background:#efe9de;font-family:Georgia,'Times New Roman',Times,serif;color:#1c1a17;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#efe9de;padding:40px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#fffdf9;border:1px solid #d4cec2;border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;">
             <tr>
-              <td style="padding:28px 28px 8px;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1.2;color:#1c1a17;">
+              <td align="center" style="padding:0 8px 18px;font-family:Georgia,'Times New Roman',Times,serif;font-size:22px;letter-spacing:0.01em;color:#1c1a17;">
                 InkConvert
               </td>
             </tr>
             <tr>
-              <td style="padding:8px 28px 0;font-size:20px;font-weight:600;line-height:1.3;">
-                Confirm your email
+              <td style="background:#fffdf9;border:1px solid #d9d2c4;border-radius:18px;overflow:hidden;box-shadow:0 18px 40px -28px rgba(28,26,23,0.35);">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td style="height:4px;line-height:4px;font-size:0;background:#1f4b7a;">&nbsp;</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:32px 36px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#9a9488;">
+                      Email confirmation
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:4px 36px 0;font-family:Georgia,'Times New Roman',Times,serif;font-size:28px;line-height:1.2;color:#1c1a17;">
+                      Confirm your email
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:14px 36px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.65;color:#5c574e;">
+                      Thanks for joining InkConvert. Confirm
+                      <strong style="color:#1c1a17;font-weight:600;">{{ .Email }}</strong>
+                      with the button below — on this phone or any other device. Your open verification page will notice automatically.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td align="center" style="padding:28px 36px 12px;">
+                      <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 26px;border-radius:999px;background:#1f4b7a;color:#f8f5ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;font-weight:650;text-decoration:none;">
+                        Confirm email
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:4px 36px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#9a9488;text-align:center;">
+                      This link expires in about one hour.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:0 36px 28px;border-top:1px solid #ece7dc;">
+                      <p style="margin:18px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#9a9488;">
+                        If you didn’t create an InkConvert account, you can ignore this email. No account will be activated.
+                      </p>
+                    </td>
+                  </tr>
+                </table>
               </td>
             </tr>
             <tr>
-              <td style="padding:12px 28px 0;font-size:15px;line-height:1.6;color:#5c574e;">
-                Enter this code in InkConvert to finish creating your account for
-                <strong style="color:#1c1a17;">{{ .Email }}</strong>.
-              </td>
-            </tr>
-            <tr>
-              <td align="center" style="padding:28px;">
-                <div style="display:inline-block;padding:16px 28px;border-radius:12px;background:#f6f2ea;border:1px solid #d4cec2;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:32px;letter-spacing:0.28em;font-weight:700;color:#1c1a17;">
-                  {{ .Token }}
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 28px 8px;font-size:14px;line-height:1.6;color:#5c574e;">
-                The code expires in about an hour. Or open this link instead:
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 28px 28px;">
-                <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:12px 18px;border-radius:999px;background:#1c1a17;color:#f8f5ee;font-size:14px;font-weight:600;text-decoration:none;">
-                  Confirm email
-                </a>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 28px 28px;font-size:12px;line-height:1.6;color:#9a9488;border-top:1px solid #ece7dc;">
-                <p style="margin:16px 0 0;">If you didn’t create an InkConvert account, you can ignore this email.</p>
+              <td align="center" style="padding:20px 8px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#9a9488;">
+                InkConvert · Your handwriting, typed
               </td>
             </tr>
           </table>

@@ -10,6 +10,9 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { Alert } from "@/components/ui/Alert";
+import { PaperTypedLayer } from "@/components/PaperTypedLayer";
+import { renderBlankPaperSvg } from "@/lib/ink/layout/blankPaperSvg";
+import { DEFAULT_PAPER, PAPERS, type PaperId } from "@/lib/ink/types";
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 5;
@@ -63,6 +66,72 @@ function clamp(n: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, n));
 }
 
+/** Longer pages need a slower write-on so the bloom still reads as letters forming. */
+function bloomDurationMs(text: string, pageCount: number, patch: boolean) {
+  const len = text.normalize("NFC").trim().length;
+  const base = patch ? 980 : 1200;
+  const perChar = patch ? 2.4 : 3.8;
+  const pageBonus = Math.max(0, pageCount - 1) * 420;
+  return Math.round(Math.min(3400, Math.max(base, base + len * perChar * 0.45 + pageBonus)));
+}
+
+type ConvertPhase = {
+  title: string;
+  detail: string;
+  /** 0–100 visual progress while waiting / writing. */
+  progress: number;
+};
+
+function convertPhaseCopy(opts: {
+  busy: boolean;
+  converting: boolean;
+  dissolving: boolean;
+  morphing: boolean;
+  patching: boolean;
+  done: boolean;
+  charCount: number;
+}): ConvertPhase | null {
+  const { busy, converting, dissolving, morphing, patching, done, charCount } = opts;
+  if (done) {
+    return {
+      title: morphing ? "Fresh take ready" : patching ? "New ink in place" : "Your handwriting is ready",
+      detail: "What you see matches the download",
+      progress: 100,
+    };
+  }
+  if (dissolving) {
+    return {
+      title: morphing ? "Settling the new take" : patching ? "Placing the new letters" : "Ink appearing on the page",
+      detail: "Watch your handwriting bloom into place",
+      progress: 88,
+    };
+  }
+  if (busy || converting) {
+    if (morphing) {
+      return {
+        title: busy ? "Refreshing your hand" : "Redrawing the page",
+        detail: "Same words · a new natural variation",
+        progress: busy ? 38 : 62,
+      };
+    }
+    if (patching) {
+      return {
+        title: busy ? "Updating changed words" : "Writing only what’s new",
+        detail: "Earlier ink stays put",
+        progress: busy ? 42 : 68,
+      };
+    }
+    const heft =
+      charCount > 900 ? "Longer text takes a moment" : charCount > 280 ? "Shaping each letter in your hand" : "Matching your pen and spacing";
+    return {
+      title: busy ? "Preparing your handwriting" : "Laying ink on the page",
+      detail: heft,
+      progress: busy ? (charCount > 500 ? 28 : 36) : 64,
+    };
+  }
+  return null;
+}
+
 function dist(a: Pt, b: Pt) {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
@@ -81,6 +150,16 @@ export function InkPreviewPanel({
   caption = "Live preview",
   editor,
   toolbar,
+  ghostText = "",
+  draft = false,
+  typedRange,
+  keepInk = false,
+  revealKey,
+  revealMode = "hero",
+  revealVariant = "hero",
+  resetKey,
+  paperId = DEFAULT_PAPER,
+  inkHex = "#2a2722",
 }: {
   svg: string;
   pages: number;
@@ -92,12 +171,53 @@ export function InkPreviewPanel({
   editor?: PageEditorBinding;
   /** Extra controls shown above the page. */
   toolbar?: React.ReactNode;
+  /** Typed text shown on the paper template until handwriting blooms. */
+  ghostText?: string;
+  /** Show live typed draft on the paper before convert. */
+  draft?: boolean;
+  /** Only render / animate this character range inside ghostText. */
+  typedRange?: { start: number; end: number };
+  /** Keep settled handwriting visible while new typed text appears beside it. */
+  keepInk?: boolean;
+  /** Bump to replay the handwriting reveal when a new preview is ready. */
+  revealKey?: number | string;
+  /** `hero` = full convert; `patch` = new typed→ink; `morph` = reshuffle ink→ink (no typed). */
+  revealMode?: "hero" | "patch" | "morph";
+  /** `hero` = landing-page convert; `soft` = gentle bloom for live page editing. */
+  revealVariant?: "hero" | "soft";
+  /** Bump when the input is cleared so leftover ink / reveal state cannot stick. */
+  resetKey?: number | string;
+  paperId?: PaperId;
+  inkHex?: string;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<Pt>({ x: 0, y: 0 });
+  const [revealPlay, setRevealPlay] = useState(false);
+  const [revealEpoch, setRevealEpoch] = useState(0);
+  const [statusTone, setStatusTone] = useState<"converting" | "done" | null>(null);
+  /** Last fully settled ink — stays put during patch updates. */
+  const [stableSvg, setStableSvg] = useState("");
+  const [patchIncoming, setPatchIncoming] = useState("");
+  /** Active write-on length — scales with how much ink is arriving. */
+  const [bloomMs, setBloomMs] = useState(1280);
+  const pendingRevealRef = useRef<number | string | null>(null);
+  const playedRevealRef = useRef<number | string | null>(null);
+  const revealModeRef = useRef(revealMode);
+  const stableSvgRef = useRef("");
+  const ghostTextRef = useRef(ghostText);
+  const pagesRef = useRef(pages);
+  const reduceMotion = useSyncExternalStore(
+    (onStoreChange) => {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      mq.addEventListener("change", onStoreChange);
+      return () => mq.removeEventListener("change", onStoreChange);
+    },
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
 
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
@@ -146,11 +266,15 @@ export function InkPreviewPanel({
   const pageW = fit.w * zoom;
   const pageH = fit.h * zoom;
 
+  const blankSvg = useMemo(() => renderBlankPaperSvg(PAPERS[paperId] ?? PAPERS[DEFAULT_PAPER]), [paperId]);
+  const paperGeo = PAPERS[paperId] ?? PAPERS[DEFAULT_PAPER];
+
   // Keep hairline ink/ruling visible on small or low-DPI screens (values in SVG user units).
   const viewBoxW = useMemo(() => {
-    const m = /viewBox="[\d.\-]+ [\d.\-]+ ([\d.]+)/.exec(svg);
-    return m ? Number(m[1]) || 0 : 0;
-  }, [svg]);
+    const source = svg || blankSvg;
+    const m = /viewBox="[\d.\-]+ [\d.\-]+ ([\d.]+)/.exec(source);
+    return m ? Number(m[1]) || paperGeo.width : paperGeo.width;
+  }, [svg, blankSvg, paperGeo.width]);
   const dpr = useSyncExternalStore(subscribeDpr, readDpr, () => 1);
   const unitsPerPx = viewBoxW > 0 && pageW > 0 ? viewBoxW / pageW : 0;
   const strokeVars = {
@@ -181,6 +305,131 @@ export function InkPreviewPanel({
     setViewport({ w: el.clientWidth, h: el.clientHeight });
     return () => ro.disconnect();
   }, []);
+
+  useEffect(() => {
+    revealModeRef.current = revealMode;
+  }, [revealMode]);
+
+  useEffect(() => {
+    ghostTextRef.current = ghostText;
+  }, [ghostText]);
+
+  useEffect(() => {
+    pagesRef.current = pages;
+  }, [pages]);
+
+  useEffect(() => {
+    stableSvgRef.current = stableSvg;
+  }, [stableSvg]);
+
+  // Explicit clear (empty input) — wipe every leftover ink layer / reveal queue.
+  useEffect(() => {
+    if (resetKey === undefined || resetKey === null || resetKey === "") return;
+    setStableSvg("");
+    setPatchIncoming("");
+    setRevealPlay(false);
+    setStatusTone(null);
+    setRevealEpoch((n) => n + 1);
+    pendingRevealRef.current = null;
+    playedRevealRef.current = null;
+    stableSvgRef.current = "";
+  }, [resetKey]);
+
+  // Keep a settled ink snapshot only after a reveal finishes.
+  // Promoting stable mid-bloom makes the underlay show full ink and hides the first-write animation.
+  useEffect(() => {
+    if (!svg) {
+      pendingRevealRef.current = null;
+      setStableSvg((prev) => (prev ? "" : prev));
+      setPatchIncoming((prev) => (prev ? "" : prev));
+      setRevealPlay((prev) => (prev ? false : prev));
+      setStatusTone((prev) => (prev != null ? null : prev));
+      return;
+    }
+    if (busy) return;
+    if (statusTone === "converting" || statusTone === "done") return;
+    if (revealPlay || patchIncoming) return;
+    if (pendingRevealRef.current != null) return;
+    setStableSvg((prev) => (prev === svg ? prev : svg));
+  }, [svg, busy, statusTone, patchIncoming, revealPlay]);
+
+  // Queue a reveal whenever the parent bumps revealKey (commit / shuffle).
+  useEffect(() => {
+    if (revealKey === undefined || revealKey === null || revealKey === "") return;
+    if (playedRevealRef.current === revealKey) return;
+    pendingRevealRef.current = revealKey;
+    setRevealPlay(false);
+    setPatchIncoming("");
+    setStatusTone("converting");
+  }, [revealKey]);
+
+  useEffect(() => {
+    if (busy) {
+      if (pendingRevealRef.current != null) setStatusTone("converting");
+      return;
+    }
+    const pending = pendingRevealRef.current;
+    if (pending == null || !svg || playedRevealRef.current === pending) return;
+
+    const mode = revealModeRef.current;
+    const hasStable =
+      Boolean(stableSvgRef.current) && (mode === "patch" || mode === "morph");
+    const nextBloom = reduceMotion
+      ? 80
+      : bloomDurationMs(ghostTextRef.current, pagesRef.current, hasStable);
+    const bloom = Math.max(nextBloom, hasStable ? 1100 : 1400);
+
+    // Keep pending until play actually starts — if this effect is cleaned up early
+    // (common with large SVG commits), the next run can still start the reveal.
+    setRevealEpoch((n) => n + 1);
+    setRevealPlay(false);
+    setBloomMs(bloom);
+    setPatchIncoming(hasStable ? svg : "");
+    setStatusTone("converting");
+
+    let cancelled = false;
+    let started = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    let startTimer = 0;
+    let doneTimer = 0;
+    let settleTimer = 0;
+
+    const start = () => {
+      if (cancelled || started) return;
+      started = true;
+      window.clearTimeout(startTimer);
+      playedRevealRef.current = pending;
+      pendingRevealRef.current = null;
+      setRevealPlay(true);
+      setStatusTone("done");
+      const hold = reduceMotion ? 40 : bloom;
+      settleTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        setStableSvg(svg);
+        setPatchIncoming("");
+      }, hold);
+      doneTimer = window.setTimeout(() => {
+        if (!cancelled) setStatusTone(null);
+      }, hold + (hasStable ? 240 : 560));
+    };
+
+    // Mount veiled ink first, then kick reveal. Timeout fallback covers heavy SVG parse
+    // where rAFs can be delayed or coalesced.
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(start);
+    });
+    startTimer = window.setTimeout(start, 64);
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.clearTimeout(startTimer);
+      window.clearTimeout(doneTimer);
+      window.clearTimeout(settleTimer);
+    };
+  }, [busy, svg, reduceMotion]);
 
   // Read-only preview resets the view per page; while writing, the view follows the caret instead.
   const editing = Boolean(editor);
@@ -300,7 +549,7 @@ export function InkPreviewPanel({
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!svg) return;
+    if (!svg && !editor) return;
     const el = e.currentTarget;
     const ed = editorRef.current;
 
@@ -476,19 +725,125 @@ export function InkPreviewPanel({
   const hint =
     editor?.hint ??
     (canPan ? "Drag to pan · pinch / scroll to zoom" : "Scroll or pinch to zoom · double-tap 2×");
+  const magicEnabled = revealKey !== undefined && revealKey !== null && revealKey !== "";
+  const morphing = revealMode === "morph";
+  const patching = (revealMode === "patch" || morphing) && Boolean(stableSvg);
+  const converting = Boolean(
+    magicEnabled && (busy || statusTone === "converting") && !revealPlay,
+  );
+  const dissolving = Boolean(magicEnabled && statusTone === "done" && revealPlay);
+  // Typed only for not-yet-generated text — never during reshuffle morph.
+  const showDraftTyped =
+    draft &&
+    !morphing &&
+    revealVariant === "hero" &&
+    !editor &&
+    Boolean(ghostText.trim()) &&
+    !dissolving &&
+    !(magicEnabled && revealPlay && !patching);
+  // Typed stays through patch converts only. First hero generate hides typed so the
+  // ink bloom is visible (typed on top would cover the reveal).
+  const showConvertTyped =
+    !morphing &&
+    !editor &&
+    revealVariant === "hero" &&
+    Boolean(ghostText.trim()) &&
+    (converting || dissolving) &&
+    revealMode === "patch";
+  const typedPhase: "draft" | "hold" | "dissolve" | "hidden" = morphing
+    ? "hidden"
+    : showDraftTyped
+      ? "draft"
+      : converting && showConvertTyped
+        ? "hold"
+        : dissolving && showConvertTyped
+          ? "dissolve"
+          : "hidden";
+  const showTyped = typedPhase !== "hidden";
+  const settledInk = stableSvg || svg;
+  // Only a real prior snapshot can sit under a reveal. Using live `svg` as "stable"
+  // on first generate would paint full ink immediately and hide the bloom.
+  const hasPriorInk = Boolean(stableSvg);
+  // Live draft only keeps ink when the parent opts in (pure append). Leftover patch
+  // mode after Clear must never resurrect old handwriting under new typing.
+  const preserveInk = hasPriorInk && (
+    morphing ||
+    (showDraftTyped ? keepInk : keepInk || patching)
+  );
+  const showStableUnderlay = Boolean(
+    preserveInk &&
+      hasPriorInk &&
+      (showDraftTyped || converting || dissolving || Boolean(patchIncoming) || morphing),
+  );
+  // Incoming ink to reveal (patch layer or full page).
+  const incomingInk = patchIncoming || svg;
+  // While converting, keep prior ink only — never flash the finished page before the veil runs.
+  const waitingForReveal = Boolean(magicEnabled && !editor && (busy || converting) && !revealPlay);
+  const inkAnimating = Boolean(magicEnabled && revealPlay && incomingInk && !editor);
+  const revealInk = inkAnimating
+    ? incomingInk
+    : waitingForReveal
+      ? ""
+      : showStableUnderlay && (showDraftTyped || converting)
+        ? ""
+        : svg;
+  const showInk = Boolean(
+    (!waitingForReveal && (revealInk || (preserveInk && stableSvg))) ||
+      (waitingForReveal && preserveInk && stableSvg) ||
+      (inkAnimating && revealInk),
+  );
+  const paperFill = paperGeo.white ? "#fbfaf7" : "#f7f1dc";
+  const inkVariant = !inkAnimating
+    ? undefined
+    : revealVariant === "soft"
+      ? "soft"
+      : patchIncoming || morphing || (preserveInk && revealMode === "patch")
+        ? "patch"
+        : "hero";
+  const showMagicFx = Boolean(inkAnimating && revealVariant !== "soft");
+  const useTypedRange = Boolean(
+    !morphing &&
+      typedRange &&
+      (showDraftTyped || ((revealMode === "patch" || revealMode === "hero") && (converting || dissolving))),
+  );
+  const typedVisibleStart = useTypedRange ? typedRange!.start : 0;
+  const typedVisibleEnd = useTypedRange ? typedRange!.end : undefined;
+
+  const convertPhase = convertPhaseCopy({
+    busy,
+    converting,
+    dissolving,
+    morphing,
+    patching: patching || preserveInk,
+    done: statusTone === "done" && revealPlay,
+    charCount: ghostText.length,
+  });
+  const showConvertFeedback = Boolean(convertPhase) && !editor && (magicEnabled || busy);
+
+  const captionNode = convertPhase ? (
+    <span className="inline-flex min-w-0 items-center gap-2">
+      {convertPhase.progress < 100 ? (
+        <span className="preview-caption-pulse" aria-hidden />
+      ) : (
+        <span className="preview-caption-check" aria-hidden />
+      )}
+      <span className="truncate font-medium text-ink">{convertPhase.title}</span>
+    </span>
+  ) : draft && ghostText.trim() && !morphing ? (
+    <span>
+      {keepInk
+        ? "New words are typed on the page · convert when ready"
+        : "Typed on your paper · see your handwriting when ready"}
+    </span>
+  ) : (
+    caption
+  );
 
   return (
     <section className="panel flex min-w-0 flex-col overflow-hidden p-3 sm:p-4 split:sticky split:top-4 split:max-h-[calc(100svh-2rem)]">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-[10rem] truncate text-sm text-ink-muted" aria-live="polite">
-          {busy ? (
-            <span className="inline-flex items-center gap-2">
-              <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-              Updating preview…
-            </span>
-          ) : (
-            caption
-          )}
+          {captionNode}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <div className="seg" role="group" aria-label="Zoom">
@@ -578,63 +933,159 @@ export function InkPreviewPanel({
             : "Handwriting page preview. Scroll or pinch to zoom, drag to pan when zoomed."
         }
       >
-        {!svg ? (
+        <div
+          ref={pageRef}
+          className="pointer-events-none absolute left-1/2 top-1/2 will-change-transform"
+          style={{
+            ...strokeVars,
+            width: showInk || showTyped || blankSvg ? pageW : fit.w,
+            height: showInk || showTyped || blankSvg ? pageH : fit.h,
+            // Translate only — sizing handles zoom so strokes stay vector-sharp.
+            transform: `translate(-50%, -50%) translate(${shownPan.x}px, ${shownPan.y}px)`,
+            boxShadow: "0 14px 40px rgba(48, 36, 18, 0.22)",
+            borderRadius: 2,
+            overflow: "hidden",
+            background: paperFill,
+          }}
+        >
+          {/* Always the selected paper template under typed text / ink. */}
           <div
-            className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[2px] p-8 text-center text-sm text-ink-muted"
-            style={{
-              width: fit.w,
-              height: fit.h,
-              background: "#f7f1dc",
-              boxShadow: "0 14px 40px rgba(48, 36, 18, 0.22)",
-            }}
-          >
-            {error ? (
-              "Fix the preview issue above, then change a setting to refresh."
-            ) : busy ? (
-              <span className="inline-flex items-center gap-2">
-                <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
-                Preparing your page…
-              </span>
-            ) : (
-              "Your page will appear here"
-            )}
-          </div>
-        ) : (
+            className="absolute inset-0 [&_svg]:block [&_svg]:h-full [&_svg]:w-full [&_svg]:max-h-none [&_svg]:max-w-none"
+            dangerouslySetInnerHTML={{ __html: blankSvg }}
+            aria-hidden
+          />
+
           <div
-            ref={pageRef}
-            className="pointer-events-none absolute left-1/2 top-1/2 will-change-transform"
-            style={{
-              ...strokeVars,
-              width: pageW,
-              height: pageH,
-              // Translate only — sizing handles zoom so strokes stay vector-sharp.
-              transform: `translate(-50%, -50%) translate(${shownPan.x}px, ${shownPan.y}px)`,
-              boxShadow: "0 14px 40px rgba(48, 36, 18, 0.22)",
-              borderRadius: 2,
-              overflow: "hidden",
-              background: "#f7f1dc",
-            }}
+            key={magicEnabled ? `ink-${revealEpoch}` : "ink-static"}
+            className="preview-stage absolute inset-0"
+            data-play={magicEnabled && revealPlay ? "" : undefined}
+            data-ink-reveal={inkVariant || undefined}
+            data-heavy={bloomMs >= 2000 ? "" : undefined}
+            style={
+              {
+                "--preview-bloom-ms": `${bloomMs}ms`,
+                "--preview-sweep-ms": `${Math.round(bloomMs * 0.92)}ms`,
+              } as React.CSSProperties
+            }
           >
-            <div
-              className="absolute inset-0 [&_svg]:block [&_svg]:h-full [&_svg]:w-full [&_svg]:max-h-none [&_svg]:max-w-none"
-              // Server/locally built SVG (paths from numbers) — not user HTML.
-              dangerouslySetInnerHTML={{ __html: svg }}
-              aria-hidden={editor ? true : undefined}
-            />
-            {editor?.overlay && (
-              <svg
-                className="absolute inset-0 h-full w-full"
-                viewBox={`0 0 ${editor.pageSize.w} ${editor.pageSize.h}`}
-                preserveAspectRatio="none"
+            {showMagicFx && <div className="preview-glow" aria-hidden />}
+            {showStableUnderlay && stableSvg && (
+              <div
+                className="preview-ink-stable absolute inset-0 [&_svg]:block [&_svg]:h-full [&_svg]:w-full [&_svg]:max-h-none [&_svg]:max-w-none"
+                dangerouslySetInnerHTML={{ __html: stableSvg }}
                 aria-hidden
+              />
+            )}
+            {showInk && revealInk && (
+              <div
+                key={inkAnimating ? `bloom-${revealEpoch}` : "ink-settled"}
+                className={`preview-ink-frame absolute inset-0 ${inkAnimating ? "preview-ink" : ""}`}
+                data-variant={inkVariant}
+                data-play={inkAnimating ? "" : undefined}
               >
-                {editor.overlay}
-              </svg>
+                <div
+                  className="preview-ink-body absolute inset-0 [&_svg]:block [&_svg]:h-full [&_svg]:w-full [&_svg]:max-h-none [&_svg]:max-w-none"
+                  // Server/locally built SVG (paths from numbers) — not user HTML.
+                  dangerouslySetInnerHTML={{ __html: revealInk }}
+                  aria-hidden={editor ? true : undefined}
+                />
+                {inkAnimating && revealVariant !== "soft" && (
+                  <div
+                    className="preview-ink-veil"
+                    style={{ background: paperFill }}
+                    aria-hidden
+                  />
+                )}
+              </div>
+            )}
+            {showMagicFx && (
+              <>
+                <div className="ink-sweep" aria-hidden />
+                <div className="ink-spark" aria-hidden />
+              </>
+            )}
+            {showTyped && (
+              <PaperTypedLayer
+                // Stable key — changing the range must not remount (that re-animated every letter).
+                key="typed-live"
+                text={ghostText}
+                paperId={paperId}
+                inkHex={inkHex}
+                phase={typedPhase}
+                play={!reduceMotion}
+                pageHeightPx={pageH}
+                visibleStart={typedVisibleStart}
+                visibleEnd={typedVisibleEnd}
+              />
             )}
           </div>
-        )}
+
+          {!svg && !showTyped && (
+            <div className="preview-empty absolute inset-0 text-ink-muted">
+              {error ? (
+                <p className="text-sm">Fix the preview issue above, then try again.</p>
+              ) : busy ? (
+                <>
+                  <span className="preview-empty-mark" aria-hidden>
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+                      <path d="M4 19 V7 M4 7 C8 7 9 11 12 11 C15 11 16 7 20 7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <p className="text-sm font-medium text-ink">Preparing your page…</p>
+                </>
+              ) : (
+                <>
+                  <span className="preview-empty-mark" aria-hidden>
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+                      <path d="M5 19 L8 8 L19 5 L16 16 Z M8 8 L16 16" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <p className="text-sm font-medium text-ink">Your page waits here</p>
+                  <p className="max-w-[16rem] text-xs text-ink-faint">
+                    Type on the left, then see it bloom into your handwriting.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
+          {editor?.overlay && (
+            <svg
+              className="absolute inset-0 h-full w-full"
+              viewBox={`0 0 ${editor.pageSize.w} ${editor.pageSize.h}`}
+              preserveAspectRatio="none"
+              aria-hidden
+            >
+              {editor.overlay}
+            </svg>
+          )}
+          {showConvertFeedback && convertPhase && (
+            <div
+              className="preview-convert"
+              data-tone={convertPhase.progress >= 100 ? "done" : "busy"}
+              role="status"
+              aria-live="polite"
+              aria-busy={convertPhase.progress < 100}
+            >
+              <div className="preview-convert-copy">
+                <p className="preview-convert-title">{convertPhase.title}</p>
+                <p className="preview-convert-detail">{convertPhase.detail}</p>
+              </div>
+              <div
+                className="preview-convert-track"
+                aria-hidden={convertPhase.progress >= 100}
+              >
+                <span
+                  className="preview-convert-fill"
+                  style={{ width: `${convertPhase.progress}%` }}
+                  data-indeterminate={convertPhase.progress < 100 && busy ? "" : undefined}
+                />
+              </div>
+            </div>
+          )}
+        </div>
         <p className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/40 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white/90">
-          {hint}
+          {showConvertFeedback ? (convertPhase?.progress ?? 0) < 100 ? "Writing in your hand…" : "Ready" : hint}
         </p>
       </div>
     </section>

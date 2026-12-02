@@ -24,8 +24,8 @@ export function SetupWelcome() {
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-xl text-ink sm:text-2xl">You’re all set</h2>
           <p className="mt-1 text-sm leading-relaxed text-ink-muted">
-            Type or paste your text below and watch it turn into your handwriting. When it looks right, download
-            it for GoodNotes. Handwriting and Style in the menu let you fix a letter or change the pen any time.
+            Type below, then see your handwriting bloom on the page. Download matches the preview. You can refine
+            letters or style any time from the menu.
           </p>
         </div>
         <button type="button" className="btn btn-secondary w-full shrink-0 sm:w-auto" onClick={dismiss}>

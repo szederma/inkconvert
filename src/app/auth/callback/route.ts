@@ -14,7 +14,10 @@ export async function GET(request: Request) {
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(`${origin}${next}`);
+    if (!error) {
+      // Signup confirmations land in setup; keep any safe `next` override.
+      return NextResponse.redirect(`${origin}${next}`);
+    }
   }
 
   // Link from a confirmation / recovery email that uses token_hash.
@@ -24,6 +27,7 @@ export async function GET(request: Request) {
       if (type === "recovery") {
         return NextResponse.redirect(`${origin}/reset-password`);
       }
+      // Email confirmed in this browser — session cookies are set for every open tab.
       return NextResponse.redirect(`${origin}${next}`);
     }
   }

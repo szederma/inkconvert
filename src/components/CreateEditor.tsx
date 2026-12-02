@@ -31,6 +31,7 @@ import { readDraft, writeDraft } from "@/lib/draft";
 import { useInkPreview } from "@/hooks/useInkPreview";
 import { useLocalInk } from "@/hooks/useLocalInk";
 import { InkPreviewPanel, type PageEditorBinding } from "@/components/InkPreviewPanel";
+import { diffTextRange } from "@/lib/ink/layout/typedPaper";
 
 type Hand = { id: string; name: string; status: string; languages: LanguageId[] };
 type EditorMode = "text" | "page";
@@ -179,11 +180,21 @@ export function CreateEditor({
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [generateSuccess, setGenerateSuccess] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
+  /** Bumps to replay ink reveal on the preview. */
+  const [inkReveal, setInkReveal] = useState(0);
+  /** Bumped on Clear so preview cannot resurrect prior ink. */
+  const [previewReset, setPreviewReset] = useState(0);
+  /** hero = first convert; patch = new typed→ink; morph = reshuffle ink→ink (no typed). */
+  const [revealMode, setRevealMode] = useState<"hero" | "patch" | "morph">("hero");
+  /** Previous committed text — used to animate only the changed span. */
+  const [revealBaseText, setRevealBaseText] = useState("");
 
   const textFieldRef = useRef<HTMLTextAreaElement>(null);
   const pageInputRef = useRef<HTMLTextAreaElement>(null);
+  const previewPanelRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef(0);
   const autoCommittedRef = useRef(false);
+  const pageRevealArmedRef = useRef(false);
 
   const inkBase = useMemo(
     () => ({
@@ -244,17 +255,57 @@ export function CreateEditor({
     });
   }, [mode]);
 
-  function commitPreview(
-    next: PreviewCommit = { text, segmentSeeds, lookSeed },
-  ) {
-    setPreviewCommit(next);
+  function bumpInkReveal(mode: "hero" | "patch" | "morph" = "hero") {
+    setRevealMode(mode);
+    setInkReveal((n) => n + 1);
   }
 
-  // Restore a saved draft into the preview once; typing after that stays offline until Update.
+  function focusPreviewPanel() {
+    const el = previewPanelRef.current;
+    if (!el || typeof window === "undefined") return;
+    // On narrow screens the preview sits below the editor — bring the bloom into view.
+    if (window.matchMedia("(max-width: 899px)").matches) {
+      window.requestAnimationFrame(() => {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    }
+  }
+
+  /** First write / big rewrite → hero; small adds & edits → patch so unchanged ink stays put. */
+  function classifyReveal(prevText: string, nextText: string): "hero" | "patch" {
+    const prev = prevText.normalize("NFC");
+    const next = nextText.normalize("NFC");
+    if (!prev.trim() || !next.trim()) return "hero";
+    if (next.startsWith(prev) || prev.startsWith(next)) return "patch";
+    const n = Math.min(prev.length, next.length);
+    let shared = 0;
+    while (shared < n && prev[shared] === next[shared]) shared++;
+    const maxLen = Math.max(prev.length, next.length);
+    if (shared / maxLen >= 0.55) return "patch";
+    if (maxLen - shared <= Math.max(28, Math.floor(maxLen * 0.35))) return "patch";
+    return "hero";
+  }
+
+  function commitPreview(
+    next: PreviewCommit = { text, segmentSeeds, lookSeed },
+    opts: { reveal?: boolean; scroll?: boolean; mode?: "hero" | "patch" | "morph" } = {},
+  ) {
+    const reveal = opts.reveal !== false;
+    const prevText = previewCommit?.text ?? "";
+    const mode = opts.mode ?? classifyReveal(prevText, next.text);
+    setRevealBaseText(prevText);
+    setPreviewCommit(next);
+    if (reveal && next.text.trim()) {
+      bumpInkReveal(mode);
+      if (opts.scroll !== false) focusPreviewPanel();
+    }
+  }
+
+  // Restore a saved draft into the preview once; typing after that stays offline until See preview.
   useEffect(() => {
     if (!hydrated || autoCommittedRef.current || mode !== "text") return;
     autoCommittedRef.current = true;
-    if (text.trim()) commitPreview({ text, segmentSeeds, lookSeed });
+    if (text.trim()) commitPreview({ text, segmentSeeds, lookSeed }, { scroll: false, mode: "hero" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
@@ -306,14 +357,29 @@ export function CreateEditor({
     setTextOverride(next);
     writeDraft(next);
     if (generateSuccess) setGenerateSuccess(null);
+    // Wiping the input should wipe the preview immediately (no leftover ink).
+    if (!next.trim() && (previewCommit?.text.trim() || preview.svg)) {
+      wipePreview();
+    }
+  }
+
+  function wipePreview() {
+    const clearedSeeds = initialSegmentSeeds("");
+    setSeedsOverride(clearedSeeds);
+    preview.clear();
+    setRevealMode("hero");
+    setRevealBaseText("");
+    setPreviewReset((n) => n + 1);
+    commitPreview(
+      { text: "", segmentSeeds: clearedSeeds, lookSeed },
+      { reveal: false, scroll: false },
+    );
   }
 
   function clearText() {
-    const clearedSeeds = initialSegmentSeeds("");
-    setSeedsOverride(clearedSeeds);
     setTextOverride("");
     writeDraft("");
-    commitPreview({ text: "", segmentSeeds: clearedSeeds, lookSeed });
+    wipePreview();
     if (textError) setTextError(null);
     if (generateSuccess) setGenerateSuccess(null);
     (mode === "page" ? pageInputRef.current : textFieldRef.current)?.focus();
@@ -338,17 +404,21 @@ export function CreateEditor({
     }
   }
 
-  /** Whole-page look change. Typing never does this; reopening the app does. */
+  /** Whole-page look change — ink morphs to a new take; no typed overlay. */
   function shuffleLook() {
     const next = freshLookSeed();
     const nextSeeds = initialSegmentSeeds(text);
     writeSessionLookSeed(next);
     setSeedOverride(next);
     setSeedsOverride(nextSeeds);
-    if (mode === "text") commitPreview({ text, segmentSeeds: nextSeeds, lookSeed: next });
+    if (mode === "text") {
+      commitPreview({ text, segmentSeeds: nextSeeds, lookSeed: next }, { mode: "morph" });
+    } else if (text.trim()) {
+      bumpInkReveal("morph");
+    }
   }
 
-  /** Reshuffle only the highlighted span; everything else stays put. */
+  /** Reshuffle only the highlighted span — smooth ink→ink, no typed flash. */
   function reshuffleSelection() {
     const el = activeInput();
     const start = el ? el.selectionStart : sel.start;
@@ -356,7 +426,11 @@ export function CreateEditor({
     if (end <= start) return;
     const nextSeeds = upsertSegmentSeed(segmentSeeds, start, end, freshLookSeed());
     setSeedsOverride(nextSeeds);
-    if (mode === "text") commitPreview({ text, segmentSeeds: nextSeeds, lookSeed });
+    if (mode === "text") {
+      commitPreview({ text, segmentSeeds: nextSeeds, lookSeed }, { mode: "morph" });
+    } else if (text.trim()) {
+      bumpInkReveal("morph");
+    }
     el?.focus({ preventScroll: true });
   }
 
@@ -385,6 +459,17 @@ export function CreateEditor({
     pageNav && pageNav.caretKey === caretKey ? pageNav.page : (caretPos?.page ?? 0),
   );
   const writeSvg = useMemo(() => local.renderPage(writePage), [local, writePage]);
+
+  // Page mode: one bloom when handwriting first lands (not on every keystroke).
+  useEffect(() => {
+    if (mode !== "page") {
+      pageRevealArmedRef.current = false;
+      return;
+    }
+    if (local.loading || !writeSvg || pageRevealArmedRef.current) return;
+    pageRevealArmedRef.current = true;
+    bumpInkReveal("hero");
+  }, [mode, local.loading, writeSvg]);
 
   function onPageKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (!caretMap || e.altKey || e.nativeEvent.isComposing) return;
@@ -675,7 +760,7 @@ export function CreateEditor({
       </div>
       <p className="text-xs text-ink-faint">
         {mode === "text"
-          ? "Type or paste freely, then update the preview when you’re ready."
+          ? "Type or paste freely, then see it bloom into your handwriting."
           : "Click the page and type straight onto it."}
       </p>
     </div>
@@ -689,13 +774,39 @@ export function CreateEditor({
 
   const busyLabel = genBusy === "pdf" ? "Creating PDF…" : "Preparing notebook…";
 
+  const seePreviewLabel = preview.busy
+    ? "Writing your hand…"
+    : revealMode !== "morph" && inkReveal > 0 && preview.busy === false && !previewStale && text.trim()
+      ? "Handwriting up to date"
+      : previewStale && text.trim()
+        ? "See your handwriting"
+        : "Handwriting up to date";
+
+  // Typed draft only for text not yet turned into handwriting (never during reshuffle morph).
+  const showTypedDraft =
+    Boolean(text.trim()) && previewStale && !preview.busy && revealMode !== "morph";
+  const hasCommittedInk = Boolean(previewCommit?.text.trim());
+  const commitNorm = previewCommit?.text.normalize("NFC") ?? "";
+  const textNorm = text.normalize("NFC");
+  // Keep settled ink only when new text is a pure append — otherwise typed would sit on top of it.
+  const isAppendDraft = Boolean(commitNorm) && textNorm.startsWith(commitNorm);
+  const typedRange =
+    revealMode === "morph"
+      ? undefined
+      : showTypedDraft && hasCommittedInk && isAppendDraft
+        ? // Always start exactly after committed ink — never paint over it.
+          { start: commitNorm.length, end: textNorm.length }
+        : !showTypedDraft && revealMode === "patch" && previewCommit?.text
+          ? diffTextRange(revealBaseText, previewCommit.text)
+          : undefined;
+
   return (
     <div className="fade-in space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 max-w-xl flex-1 basis-[14rem]">
           <h1 className="font-display text-3xl text-ink sm:text-4xl">Write</h1>
           <p className="mt-1 text-ink-muted">
-            Type or paste anything. Download matches the handwriting preview.
+            Type freely, then watch it become your handwriting — download matches what you see.
           </p>
         </div>
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
@@ -777,17 +888,31 @@ export function CreateEditor({
                 <button
                   type="button"
                   className={`btn !py-1.5 text-sm ${
-                    previewStale && text.trim() ? "btn-primary" : "btn-secondary"
+                    preview.busy
+                      ? "btn-primary opacity-90"
+                      : previewStale && text.trim()
+                        ? "btn-primary"
+                        : "btn-secondary"
                   }`}
                   onClick={() => commitPreview()}
-                  disabled={!previewStale || preview.busy}
+                  disabled={!text.trim() || preview.busy || !previewStale}
+                  aria-busy={preview.busy}
                   title={
-                    previewStale
-                      ? "Refresh the handwriting preview with your current text"
-                      : "Preview already matches your text"
+                    preview.busy
+                      ? "Writing your text in your handwriting…"
+                      : previewStale && text.trim()
+                        ? "Convert your text into your handwriting on the page"
+                        : "Handwriting already matches your text"
                   }
                 >
-                  {preview.busy ? "Updating…" : previewStale ? "Update preview" : "Preview up to date"}
+                  {preview.busy ? (
+                    <span className="inline-flex items-center gap-2">
+                      <span className="preview-caption-pulse preview-caption-pulse-on-dark" aria-hidden />
+                      {seePreviewLabel}
+                    </span>
+                  ) : (
+                    seePreviewLabel
+                  )}
                 </button>
               </div>
             </div>
@@ -803,25 +928,43 @@ export function CreateEditor({
             {styleCard}
           </section>
 
-          <InkPreviewPanel
-            svg={preview.svg}
-            pages={preview.pages}
-            pageIndex={preview.pageIndex}
-            onPageIndex={preview.setPageIndex}
-            busy={preview.busy}
-            error={preview.error}
-            caption={
-              previewStale && text.trim()
-                ? "Preview is behind your text · update when ready"
-                : previewCommit?.text.trim()
-                  ? "Preview · matches your download"
-                  : "Preview · update when you’re ready"
-            }
-          />
+          <div ref={previewPanelRef} className="min-w-0">
+            <InkPreviewPanel
+              svg={preview.svg}
+              pages={preview.pages}
+              pageIndex={preview.pageIndex}
+              onPageIndex={preview.setPageIndex}
+              busy={preview.busy}
+              error={preview.error}
+              ghostText={text}
+              draft={showTypedDraft}
+              typedRange={typedRange}
+              keepInk={
+                // Need a prior ink snapshot in the panel — first generate must bloom alone.
+                Boolean(revealBaseText.trim()) &&
+                hasCommittedInk &&
+                (!showTypedDraft || isAppendDraft)
+              }
+              revealKey={inkReveal > 0 ? inkReveal : undefined}
+              revealMode={revealMode}
+              resetKey={previewReset > 0 ? previewReset : undefined}
+              paperId={preferences.paperId}
+              inkHex={inkHex}
+              caption={
+                previewStale && text.trim()
+                  ? hasCommittedInk && isAppendDraft
+                    ? "New words are typed beside your ink · convert when ready"
+                    : "Text changed · see your handwriting again"
+                  : previewCommit?.text.trim()
+                    ? "Your handwriting · matches the download"
+                    : "Your page · waiting for text"
+              }
+            />
+          </div>
         </div>
       ) : (
         <div className="grid items-start gap-5 split:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="relative min-w-0">
+          <div ref={previewPanelRef} className="relative min-w-0">
             {/* Invisible input that receives typing, IME, paste, undo — the page shows the result. */}
             <textarea
               ref={pageInputRef}
@@ -848,6 +991,11 @@ export function CreateEditor({
               onPageIndex={(page) => setPageNav({ page, caretKey })}
               busy={local.loading}
               error={local.error ?? textError}
+              revealKey={inkReveal || undefined}
+              revealMode={revealMode}
+              revealVariant="soft"
+              paperId={preferences.paperId}
+              inkHex={inkHex}
               caption={
                 local.loading ? "Loading your handwriting…" : "Typing on the page · matches your download"
               }

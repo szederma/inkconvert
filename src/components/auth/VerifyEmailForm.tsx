@@ -1,22 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Alert, errorFromResponse, friendlyError } from "@/components/ui/Alert";
 
-const OTP_LEN = 8;
+type Phase = "waiting" | "signin" | "confirmed" | "continuing";
+
+function MailIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden>
+      <rect x="6" y="12" width="36" height="26" rx="4" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M8 15.5 24 26 40 15.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function VerifyEmailForm({ email: initialEmail }: { email: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState(initialEmail);
-  const [digits, setDigits] = useState<string[]>(() => Array.from({ length: OTP_LEN }, () => ""));
+  const [userId, setUserId] = useState(() => searchParams.get("userId") || "");
+  const [password, setPassword] = useState("");
+  const [phase, setPhase] = useState<Phase>("waiting");
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const finishing = useRef(false);
 
   useEffect(() => {
     if (!cooldown) return;
@@ -25,77 +43,78 @@ export function VerifyEmailForm({ email: initialEmail }: { email: string }) {
   }, [cooldown]);
 
   useEffect(() => {
-    if (initialEmail) return;
-    const first = inputs.current[0];
-    // Focus the email field when we don't already know the address.
-    document.getElementById("verify-email")?.focus();
-    void first;
-  }, [initialEmail]);
-
-  function setDigit(index: number, raw: string) {
-    const clean = raw.replace(/\D/g, "");
-    if (!clean) {
-      setDigits((prev) => {
-        const next = [...prev];
-        next[index] = "";
-        return next;
-      });
-      return;
-    }
-    // Paste or autofill of the whole code into one box.
-    if (clean.length > 1) {
-      const chars = clean.slice(0, OTP_LEN).split("");
-      const next = Array.from({ length: OTP_LEN }, (_, i) => chars[i] ?? "");
-      setDigits(next);
-      inputs.current[Math.min(chars.length, OTP_LEN) - 1]?.focus();
-      if (chars.length === OTP_LEN) void submitCode(email, chars.join(""));
-      return;
-    }
-    const next = digits.map((d, i) => (i === index ? clean : d));
-    setDigits(next);
-    if (index < OTP_LEN - 1) inputs.current[index + 1]?.focus();
-    if (next.every(Boolean)) void submitCode(email, next.join(""));
-  }
-
-  async function submitCode(addr: string, token: string) {
-    const trimmed = addr.trim().toLowerCase();
-    const code = token.replace(/\D/g, "");
-    if (!trimmed) {
-      setError("Enter the email you signed up with.");
-      return;
-    }
-    if (code.length !== OTP_LEN) {
-      setError(`Enter the ${OTP_LEN}-digit code from your email.`);
-      return;
-    }
-    if (verifying) return;
-    setVerifying(true);
-    setError(null);
-    setInfo(null);
     try {
-      const res = await fetch("/api/auth/verify-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ email: trimmed, token: code }),
-      });
-      if (!res.ok) {
-        setError(await errorFromResponse(res, "That code didn’t work."));
-        return;
-      }
+      if (initialEmail) sessionStorage.setItem("inkconvert.pendingEmail", initialEmail);
+      const savedEmail = initialEmail || sessionStorage.getItem("inkconvert.pendingEmail") || "";
+      if (!initialEmail && savedEmail) setEmail(savedEmail);
+
+      const fromQuery = searchParams.get("userId") || "";
+      const savedId = fromQuery || sessionStorage.getItem("inkconvert.pendingUserId") || "";
+      if (fromQuery) sessionStorage.setItem("inkconvert.pendingUserId", fromQuery);
+      if (savedId) setUserId(savedId);
+    } catch {
+      /* ignore */
+    }
+  }, [initialEmail, searchParams]);
+
+  const goAuthenticated = useCallback(() => {
+    if (finishing.current) return;
+    finishing.current = true;
+    setPhase("confirmed");
+    window.setTimeout(() => {
+      setPhase("continuing");
       router.replace("/onboarding");
       router.refresh();
-    } catch (err) {
-      setError(friendlyError(err, "Couldn’t verify that code."));
-    } finally {
-      setVerifying(false);
-    }
-  }
+    }, 1400);
+  }, [router]);
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    void submitCode(email, digits.join(""));
-  }
+  const checkStatus = useCallback(async () => {
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes("@") || finishing.current) return;
+    if (phase === "signin" || phase === "confirmed" || phase === "continuing") return;
+
+    try {
+      const q = new URLSearchParams({ email: trimmed });
+      if (userId) q.set("userId", userId);
+      const res = await fetch(`/api/auth/confirmation-status?${q}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => ({}))) as {
+        confirmed?: boolean;
+        authenticated?: boolean;
+      };
+
+      if (data.authenticated) {
+        goAuthenticated();
+        return;
+      }
+      if (data.confirmed) {
+        setPhase("signin");
+        setInfo(null);
+        setError(null);
+      }
+    } catch {
+      /* keep waiting */
+    }
+  }, [email, goAuthenticated, phase, userId]);
+
+  useEffect(() => {
+    if (phase !== "waiting") return;
+    void checkStatus();
+    const poll = window.setInterval(() => void checkStatus(), 2000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void checkStatus();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [checkStatus, phase]);
 
   async function resend() {
     const trimmed = email.trim().toLowerCase();
@@ -111,13 +130,13 @@ export function VerifyEmailForm({ email: initialEmail }: { email: string }) {
       const res = await fetch("/api/auth/resend-confirmation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmed, origin: window.location.origin }),
+        body: JSON.stringify({ email: trimmed }),
       });
       if (!res.ok) {
         setError(await errorFromResponse(res, "Couldn’t send a new email."));
         return;
       }
-      setInfo("A new email is on its way. Check your inbox and spam folder.");
+      setInfo("A new confirmation email is on its way.");
       setCooldown(60);
     } catch (err) {
       setError(friendlyError(err, "Couldn’t send a new email."));
@@ -126,94 +145,174 @@ export function VerifyEmailForm({ email: initialEmail }: { email: string }) {
     }
   }
 
+  async function signInHere(e?: FormEvent) {
+    e?.preventDefault();
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed) {
+      setError("Enter the email you signed up with.");
+      return;
+    }
+    if (!password) {
+      setError("Enter the password you just created.");
+      return;
+    }
+    if (signingIn || finishing.current) return;
+    setSigningIn(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email: trimmed, password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(friendlyError(data.error, "Couldn’t sign you in. Check your password."));
+        return;
+      }
+      goAuthenticated();
+    } catch (err) {
+      setError(friendlyError(err, "Couldn’t sign you in."));
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
   return (
-    <form onSubmit={onSubmit} className="panel mx-auto w-full max-w-md space-y-5 p-7" noValidate>
-      <div>
-        <h1 className="font-display text-3xl text-ink">Check your email</h1>
-        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-          We sent a confirmation to{" "}
-          {email ? <span className="font-semibold text-ink">{email}</span> : "your inbox"}. Open the link, or enter
-          the {OTP_LEN}-digit code if your email shows one.
+    <div className={`verify-card panel w-full p-7 sm:p-9 ${phase}`} data-phase={phase}>
+      <div className="verify-hero" aria-hidden>
+        {phase === "waiting" || phase === "signin" ? (
+          <span className={`verify-hero-icon ${phase === "signin" ? "is-ok" : "is-wait"}`}>
+            <MailIcon className="h-8 w-8" />
+          </span>
+        ) : (
+          <span className="verify-hero-icon is-ok verify-hero-success">
+            <svg viewBox="0 0 48 48" className="h-9 w-9" fill="none">
+              <circle className="verify-check-ring" cx="24" cy="24" r="18" stroke="currentColor" strokeWidth="2.2" />
+              <path
+                className="verify-check-mark"
+                d="M15 24.5 21.2 30.5 33 17.5"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+        )}
+      </div>
+
+      <div className="mt-5 space-y-2 text-center">
+        <h1 className="font-display text-[1.9rem] leading-tight text-ink sm:text-[2.15rem]">
+          {phase === "waiting" && "Confirm your email"}
+          {phase === "signin" && "You’re confirmed"}
+          {(phase === "confirmed" || phase === "continuing") && "All set"}
+        </h1>
+        <p className="mx-auto max-w-[28ch] text-[0.95rem] leading-relaxed text-ink-muted">
+          {phase === "waiting" && "Open the link we sent. Any phone or computer works — this page continues automatically."}
+          {phase === "signin" && "Confirmed on another device. Enter your password to continue here."}
+          {(phase === "confirmed" || phase === "continuing") && "Heading into your handwriting setup…"}
         </p>
       </div>
 
-      <label className="block space-y-1.5 text-sm">
-        <span className="font-medium text-ink-muted">Email</span>
-        <input
-          id="verify-email"
-          className="field"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          autoCapitalize="none"
-          autoCorrect="off"
-          required
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            if (error) setError(null);
-          }}
-        />
-      </label>
-
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-ink-muted">Confirmation code</legend>
-        <div className="flex justify-between gap-1.5 sm:gap-2" role="group" aria-label={`${OTP_LEN}-digit code`}>
-          {digits.map((d, i) => (
-            <input
-              key={i}
-              ref={(el) => {
-                inputs.current[i] = el;
-              }}
-              className="field h-12 w-full min-w-0 px-0 text-center font-mono text-lg tabular-nums sm:h-14 sm:text-xl"
-              inputMode="numeric"
-              autoComplete={i === 0 ? "one-time-code" : "off"}
-              maxLength={i === 0 ? OTP_LEN : 1}
-              aria-label={`Digit ${i + 1}`}
-              value={d}
-              onChange={(e) => setDigit(i, e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Backspace" && !digits[i] && i > 0) {
-                  inputs.current[i - 1]?.focus();
-                }
-              }}
-              onFocus={(e) => e.target.select()}
-            />
-          ))}
+      {email ? (
+        <div className="verify-email-chip" title={email}>
+          <span className="verify-email-chip-label">Sent to</span>
+          <span className="verify-email-chip-value">{email}</span>
         </div>
-      </fieldset>
+      ) : phase === "waiting" ? (
+        <label className="mt-6 block space-y-1.5 text-left text-sm">
+          <span className="font-medium text-ink-muted">Email</span>
+          <input
+            className="field"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (error) setError(null);
+            }}
+          />
+        </label>
+      ) : null}
 
-      <button className="btn btn-primary w-full" type="submit" disabled={verifying}>
-        {verifying ? "Confirming…" : "Confirm email"}
-      </button>
+      {phase === "waiting" ? (
+        <div className="verify-status" aria-live="polite">
+          <span className="verify-status-pulse" aria-hidden />
+          <span>Listening for confirmation…</span>
+        </div>
+      ) : null}
 
-      <div className="flex flex-col items-center gap-2 text-sm text-ink-muted">
-        <button
-          type="button"
-          className="font-semibold text-accent disabled:text-ink-faint"
-          disabled={resending || cooldown > 0}
-          onClick={() => void resend()}
-        >
-          {resending ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend email"}
-        </button>
-        <p>
-          Wrong address?{" "}
-          <Link href="/login" className="font-semibold text-accent">
-            Back to log in
-          </Link>
-        </p>
-      </div>
+      {phase === "signin" ? (
+        <form className="mt-6 space-y-4 text-left" onSubmit={(e) => void signInHere(e)}>
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-ink-muted">Password</span>
+            <input
+              className="field"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError(null);
+              }}
+            />
+          </label>
+          <button className="btn btn-primary w-full" type="submit" disabled={signingIn}>
+            {signingIn ? "Signing in…" : "Continue"}
+          </button>
+        </form>
+      ) : null}
 
       {error ? (
-        <Alert tone="error" title="Couldn’t confirm">
-          {error}
-        </Alert>
+        <div className="mt-5 text-left">
+          <Alert tone="error" title="Something went wrong">
+            {error}
+          </Alert>
+        </div>
       ) : null}
       {info ? (
-        <Alert tone="success" title="Email sent">
-          {info}
-        </Alert>
+        <div className="mt-5 text-left">
+          <Alert tone="success" title="Email sent">
+            {info}
+          </Alert>
+        </div>
       ) : null}
-    </form>
+
+      {phase === "waiting" ? (
+        <div className="mt-8 space-y-3 border-t border-line pt-5 text-center">
+          <button
+            type="button"
+            className="btn btn-secondary w-full"
+            disabled={resending || cooldown > 0}
+            onClick={() => void resend()}
+          >
+            {resending ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend email"}
+          </button>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-faint">
+            <button
+              type="button"
+              className="underline-offset-2 hover:text-ink-muted hover:underline"
+              onClick={() => void checkStatus()}
+            >
+              Check again
+            </button>
+            <span aria-hidden>·</span>
+            <Link href="/signup" className="underline-offset-2 hover:text-ink-muted hover:underline">
+              Start over
+            </Link>
+            <span aria-hidden>·</span>
+            <Link href="/login" className="underline-offset-2 hover:text-ink-muted hover:underline">
+              Log in
+            </Link>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

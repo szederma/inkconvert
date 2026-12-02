@@ -60,6 +60,8 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/library") ||
     path === "/api/generate" ||
     path === "/api/preview";
+  // Admin tools stay available even before handwriting setup is finished.
+  const isAdminArea = path.startsWith("/admin") || path.startsWith("/api/admin");
 
   // Guests may only use marketing/auth pages and a few public APIs.
   if (!user && !publicPage && !(isApi && publicApi)) {
@@ -93,7 +95,7 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
-  if (user && needsHandwriting && !isApi) {
+  if (user && needsHandwriting && !isApi && !isAdminArea) {
     const { data: hands } = await supabase
       .from("hands")
       .select("status")

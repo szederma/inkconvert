@@ -1,13 +1,14 @@
 import { createClient } from "@/lib/supabase/server";
+import { isAdminEmail } from "@/lib/auth/admin";
 
-/** Signed-in state for `SiteHeader`: whether there is a user, and whether their handwriting is ready. */
+/** Signed-in state for `SiteHeader`: user, handwriting ready, and admin access. */
 export async function getHeaderState() {
   try {
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return { signedIn: false, ready: false };
+    if (!user) return { signedIn: false, ready: false, isAdmin: false };
     const { data: hand } = await supabase
       .from("hands")
       .select("status")
@@ -15,8 +16,12 @@ export async function getHeaderState() {
       .eq("status", "ready")
       .limit(1)
       .maybeSingle();
-    return { signedIn: true, ready: Boolean(hand) };
+    return {
+      signedIn: true,
+      ready: Boolean(hand),
+      isAdmin: isAdminEmail(user.email),
+    };
   } catch {
-    return { signedIn: false, ready: false };
+    return { signedIn: false, ready: false, isAdmin: false };
   }
 }

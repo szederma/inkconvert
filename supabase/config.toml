@@ -43,15 +43,13 @@ enable_confirmations = true
 max_frequency = "1m0s"
 otp_length = 8
 
-# Branded HTML templates live in supabase/templates/.
-# Hosted free-tier projects cannot push them without custom SMTP or a paid plan.
-# Keep the files in git; apply via Dashboard → Auth → Email Templates when available.
-# [auth.email.template.confirmation]
-# subject = "Your InkConvert confirmation code"
-# content_path = "./supabase/templates/confirmation.html"
-# [auth.email.template.recovery]
-# subject = "Reset your InkConvert password"
-# content_path = "./supabase/templates/recovery.html"
+# Branded HTML templates — pushed with `supabase config push`.
+[auth.email.template.confirmation]
+subject = "Your InkConvert confirmation code"
+content_path = "./supabase/templates/confirmation.html"
+[auth.email.template.recovery]
+subject = "Reset your InkConvert password"
+content_path = "./supabase/templates/recovery.html"
 
 [auth.mfa.totp]
 enroll_enabled = true

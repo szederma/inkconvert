@@ -163,7 +163,7 @@ export function LoginForm() {
                 className="font-semibold text-accent underline-offset-2 hover:underline"
                 href={`/verify-email${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ""}`}
               >
-                Enter confirmation code
+                Confirm your email
               </Link>
             </p>
           ) : null}

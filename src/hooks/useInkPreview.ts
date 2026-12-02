@@ -125,7 +125,8 @@ export function useInkPreview(payload: Record<string, unknown>, enabled = true) 
     const text = String(payload.text ?? "");
     const textChanged = lastTextRef.current !== text;
     lastTextRef.current = text;
-    const delay = textChanged ? 280 : 0;
+    // Pref tweaks can burst; committed text changes should feel immediate.
+    const delay = textChanged ? 0 : 40;
     const t = window.setTimeout(() => {
       void runPreview(payload, pageIndex);
     }, delay);
@@ -145,6 +146,18 @@ export function useInkPreview(payload: Record<string, unknown>, enabled = true) 
     return () => abortRef.current?.abort();
   }, []);
 
+  /** Drop cached ink immediately (Clear / wiped input) so old letters cannot reappear. */
+  const clear = () => {
+    abortRef.current?.abort();
+    seqRef.current += 1;
+    lastTextRef.current = "";
+    cacheRef.current = null;
+    setCache(null);
+    setPageIndexState(0);
+    setBusy(false);
+    setError(null);
+  };
+
   return {
     svg,
     pages,
@@ -153,5 +166,6 @@ export function useInkPreview(payload: Record<string, unknown>, enabled = true) 
     setPageIndex,
     busy,
     error,
+    clear,
   };
 }

@@ -1,8 +1,11 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { SIGNUPS_CLOSED_MESSAGE, SIGNUPS_ENABLED } from "@/lib/auth/registration";
 import { SignupForm } from "./SignupForm";
+
+export const metadata = { title: "Create account · InkConvert" };
 
 export default function SignupPage() {
   if (!SIGNUPS_ENABLED) {
@@ -29,5 +32,18 @@ export default function SignupPage() {
     );
   }
 
-  return <SignupForm />;
+  return (
+    <AuthShell>
+      <Suspense
+        fallback={
+          <div className="panel mx-auto w-full max-w-md space-y-4 p-7">
+            <h1 className="font-display text-3xl text-ink">Create account</h1>
+            <p className="text-sm text-ink-muted">Loading…</p>
+          </div>
+        }
+      >
+        <SignupForm />
+      </Suspense>
+    </AuthShell>
+  );
 }

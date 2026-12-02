@@ -1,11 +1,16 @@
 # Auth email templates
 
-Professional HTML for Supabase Auth emails lives here.
+Professional HTML for Supabase Auth emails.
 
-Hosted free-tier projects cannot push these via the CLI without a custom SMTP provider or a paid plan. Until then:
+## Apply to production
 
-1. Open [Auth → Email Templates](https://supabase.com/dashboard/project/reccrgwhbyihmqgaslnz/auth/templates).
-2. Paste `confirmation.html` into **Confirm signup** (subject: `Your InkConvert confirmation code`).
-3. Paste `recovery.html` into **Reset password** (subject: `Reset your InkConvert password`).
+```bash
+npx supabase config push --yes
+```
 
-Both templates show an 8-digit `{{ .Token }}` and a confirmation link. The app’s `/verify-email` page accepts that code.
+Or paste manually in [Auth → Email Templates](https://supabase.com/dashboard/project/reccrgwhbyihmqgaslnz/auth/templates):
+
+1. **Confirm signup** · subject `Your InkConvert confirmation code` · `confirmation.html`
+2. **Reset password** · subject `Reset your InkConvert password` · `recovery.html`
+
+Both templates lead with the 8-digit `{{ .Token }}` (matches the app’s `/verify-email` flow) and include a one-click `{{ .ConfirmationURL }}` button.

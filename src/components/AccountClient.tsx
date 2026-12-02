@@ -8,12 +8,14 @@ import { Alert, friendlyError } from "@/components/ui/Alert";
 import { Modal } from "@/components/ui/Modal";
 import { SignOutButton } from "@/components/SignOutButton";
 import { clearDraft } from "@/lib/draft";
+import { isAdminEmail } from "@/lib/auth/admin";
 
 type Acceptance = { document: string; version: string; accepted_at: string };
 
 const acceptedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
 export function AccountClient({ email, acceptances }: { email: string; acceptances: Acceptance[] }) {
+  const admin = isAdminEmail(email);
   const router = useRouter();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -131,6 +133,18 @@ export function AccountClient({ email, acceptances }: { email: string; acceptanc
         </div>
         <SignOutButton className="btn btn-secondary !px-4 !py-2" />
       </div>
+
+      {admin ? (
+        <section className="panel space-y-3 p-5 sm:p-6">
+          <h2 className="font-display text-2xl text-ink">Admin</h2>
+          <p className="text-sm leading-relaxed text-ink-muted">
+            Create and revoke invite codes for new registrations.
+          </p>
+          <Link className="btn btn-primary inline-flex" href="/admin/invites">
+            Manage invite codes
+          </Link>
+        </section>
+      ) : null}
 
       <section className="panel space-y-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

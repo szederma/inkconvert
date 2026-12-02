@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { assertInkConvertSupabase, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
+import { authCallbackUrl } from "@/lib/auth/appUrl";
 
 export async function POST(request: Request) {
   try {
     assertInkConvertSupabase();
     const body = await request.json();
     const email = String(body.email ?? "").trim().toLowerCase();
-    const origin = String(body.origin ?? new URL(request.url).origin);
 
     if (!email || !email.includes("@")) {
       return NextResponse.json({ error: "Enter the email you signed up with." }, { status: 400 });
@@ -21,13 +21,13 @@ export async function POST(request: Request) {
     const { error } = await supabase.auth.resend({
       type: "signup",
       email,
-      options: { emailRedirectTo: `${origin}/auth/callback` },
+      options: { emailRedirectTo: authCallbackUrl("/onboarding") },
     });
 
     if (error) {
       let message = error.message;
       if (/rate|too many|frequency/i.test(message)) {
-        message = "Please wait a minute before requesting another code.";
+        message = "Please wait a minute before requesting another email.";
       } else if (/not found|signup/i.test(message)) {
         message = "No pending signup for that email. Try creating an account again.";
       }
@@ -37,6 +37,6 @@ export async function POST(request: Request) {
     // Always look successful to the client (avoids email enumeration).
     return NextResponse.json({ ok: true });
   } catch {
-    return NextResponse.json({ error: "Couldn’t send a new code. Please try again." }, { status: 500 });
+    return NextResponse.json({ error: "Couldn’t send a new email. Please try again." }, { status: 500 });
   }
 }

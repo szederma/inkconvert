@@ -20,6 +20,7 @@ import {
   parsePreferences,
   type CreatePreferences,
 } from "@/lib/ink/preferences";
+import { fetchSuccessHandSample } from "@/lib/ink/successSample";
 import type { HandMetrics } from "@/lib/enrollment/handMetrics";
 import { SPACING_FEELS, spacingPresetById, type SpacingFeelId } from "@/lib/ink/spacing";
 import type { LanguageId } from "@/lib/enrollment/languages";
@@ -50,6 +51,7 @@ export function PreferencesEditor({
   setup = false,
   embedded = false,
   onBackToLetters,
+  onSetupComplete,
 }: {
   hands: Hand[];
   initialHandId?: string;
@@ -60,6 +62,12 @@ export function PreferencesEditor({
   /** Embedded inside onboarding rather than rendered as its own page. */
   embedded?: boolean;
   onBackToLetters?: () => void;
+  /** When set, finish calls this instead of navigating to /create (success ceremony). */
+  onSetupComplete?: (payload: {
+    preferences: CreatePreferences;
+    /** Cropped success lines in the user’s hand — null when required letters are missing. */
+    handSvg: string | null;
+  }) => void;
 }) {
   const router = useRouter();
   const [finishing, setFinishing] = useState(false);
@@ -232,8 +240,25 @@ export function PreferencesEditor({
   async function finishSetup() {
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     setFinishing(true);
-    if (await persist(preferences)) router.push("/create?welcome=1");
-    else setFinishing(false);
+    const nextPrefs = { ...preferences, handId: handId || preferences.handId };
+    if (await persist(nextPrefs)) {
+      if (onSetupComplete) {
+        // Prefetch success ink while finishing so the ceremony page is instant.
+        let handSvg: string | null = null;
+        try {
+          const sample = await fetchSuccessHandSample(nextPrefs);
+          handSvg = sample?.complete && sample.svg ? sample.svg : null;
+        } catch {
+          handSvg = null;
+        }
+        onSetupComplete({ preferences: nextPrefs, handSvg });
+        setFinishing(false);
+      } else {
+        router.push("/create?welcome=1");
+      }
+    } else {
+      setFinishing(false);
+    }
   }
 
   useEffect(() => {
@@ -318,11 +343,11 @@ export function PreferencesEditor({
               >
                 {finishing ? (
                   <>
-                    <SpinnerIcon /> Saving…
+                    <SpinnerIcon /> Preparing…
                   </>
                 ) : (
                   <>
-                    {embedded ? "Finish & start writing" : "Save and start writing"} <ArrowRightIcon />
+                    {embedded ? "Finish setup" : "Save and start writing"} <ArrowRightIcon />
                   </>
                 )}
               </button>
@@ -654,6 +679,8 @@ export function PreferencesEditor({
           onPageIndex={preview.setPageIndex}
           busy={preview.busy}
           error={preview.error}
+          paperId={paperId}
+          inkHex={colorId === "custom" ? customColor : inkColorHex(colorId)}
           caption="Preview · same look as your downloads"
         />
       </div>
@@ -661,10 +688,10 @@ export function PreferencesEditor({
       {setup && (
         <div className="setup-pref-summary panel flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="font-semibold text-ink">{embedded ? "Setup is complete when this looks right" : "That’s everything"}</p>
+            <p className="font-semibold text-ink">{embedded ? "Looks right? Finish to see your ink" : "That’s everything"}</p>
             <p className="mt-0.5 text-sm text-ink-muted">
               {embedded
-                ? "Changes save automatically. Finish setup to start writing in your handwriting."
+                ? "Changes save automatically. Finish setup for a short handwriting reveal, then start writing."
                 : "Your choices are saved. Next you can type anything and download it in your handwriting."}
             </p>
           </div>
@@ -676,11 +703,11 @@ export function PreferencesEditor({
           >
             {finishing ? (
               <>
-                <SpinnerIcon /> Saving…
+                <SpinnerIcon /> Preparing…
               </>
             ) : (
               <>
-                {embedded ? "Finish & start writing" : "Save and start writing"} <ArrowRightIcon />
+                {embedded ? "Finish setup" : "Save and start writing"} <ArrowRightIcon />
               </>
             )}
           </button>

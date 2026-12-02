@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect } from "react";
 import { SignOutButton } from "./SignOutButton";
 import { SIGNUPS_ENABLED } from "@/lib/auth/registration";
 
@@ -13,28 +13,37 @@ const NAV = [
   { href: "/preferences", label: "Style" },
 ] as const;
 
+const READY_PREFETCH = ["/create", "/library", "/letters", "/preferences", "/account"] as const;
+
 export function SiteHeader({
   signedIn = false,
   ready = true,
+  isAdmin = false,
 }: {
   signedIn?: boolean;
   /** False until the handwriting is learned: the app collapses to setup + account. */
   ready?: boolean;
+  /** Sole admin email — invite management. */
+  isAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
   const appHome = signedIn ? (ready ? "/create" : "/onboarding") : "/";
   /** On the marketing home, keep the brand link here so signed-in users can stay on the landing page. */
   const home = pathname === "/" ? "/" : appHome;
   const onLanding = pathname === "/";
 
-  function go(href: string) {
-    if (pathname === href) return;
-    startTransition(() => {
-      router.push(href);
-    });
-  }
+  useEffect(() => {
+    if (!signedIn) return;
+    if (ready) {
+      for (const href of READY_PREFETCH) router.prefetch(href);
+      if (isAdmin) router.prefetch("/admin/invites");
+    } else {
+      router.prefetch("/onboarding");
+      router.prefetch("/account");
+      if (isAdmin) router.prefetch("/admin/invites");
+    }
+  }, [signedIn, ready, isAdmin, router]);
 
   function navLink(href: string, label: string) {
     const active = pathname === href || pathname.startsWith(`${href}/`);
@@ -43,10 +52,6 @@ export function SiteHeader({
         key={href}
         href={href}
         prefetch
-        onClick={(e) => {
-          e.preventDefault();
-          go(href);
-        }}
         className={`nav-pill rounded-full px-3 py-1.5 transition-colors hover:bg-white/60 ${
           active ? "bg-white/80 font-semibold text-ink shadow-[0_1px_0_rgba(28,26,23,0.06)]" : ""
         }`}
@@ -58,21 +63,8 @@ export function SiteHeader({
   }
 
   return (
-    <header
-      className={`mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 transition-opacity duration-150 sm:px-6 sm:py-5 md:px-8 ${
-        pending ? "opacity-70" : "opacity-100"
-      }`}
-    >
-      <Link
-        href={home}
-        className="shrink-0 font-display text-xl tracking-tight text-ink"
-        onClick={(e) => {
-          if (!signedIn) return;
-          e.preventDefault();
-          go(home);
-        }}
-        prefetch
-      >
+    <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5 md:px-8">
+      <Link href={home} className="shrink-0 font-display text-xl tracking-tight text-ink" prefetch>
         InkConvert
       </Link>
       {signedIn ? (
@@ -91,6 +83,7 @@ export function SiteHeader({
             ) : null}
             <nav className="flex flex-wrap items-center gap-0.5 sm:gap-1" aria-label="Main">
               {NAV.map((item) => navLink(item.href, item.label))}
+              {isAdmin ? navLink("/admin/invites", "Invites") : null}
             </nav>
             <span className="hidden h-5 w-px bg-line md:block" aria-hidden />
             {navLink("/account", "Account")}
@@ -104,6 +97,7 @@ export function SiteHeader({
               </Link>
             ) : null}
             {pathname.startsWith("/account") && navLink("/onboarding", "Back to setup")}
+            {isAdmin ? navLink("/admin/invites", "Invites") : null}
             {navLink("/account", "Account")}
             <SignOutButton className="nav-pill" />
           </div>

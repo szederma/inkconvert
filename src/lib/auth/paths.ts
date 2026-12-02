@@ -25,7 +25,9 @@ export function isPublicApiPath(path: string) {
     path === "/api/sheet" ||
     path === "/api/auth/login" ||
     path === "/api/auth/signup" ||
+    path === "/api/auth/invite/check" ||
     path === "/api/auth/verify-email" ||
+    path === "/api/auth/confirmation-status" ||
     path === "/api/auth/resend-confirmation" ||
     path === "/api/auth/me"
   );
